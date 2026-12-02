@@ -58,16 +58,44 @@ try {
   await waitFor(() => evaluate("typeof window.appBack === 'function'"), 'the reader');
   await evaluate("document.querySelector('#interest').value='开源 AI'; document.querySelector('#search button').click()");
   assert.equal(await evaluate("document.querySelectorAll('.result').length"), 3);
-  await evaluate("document.querySelector('[data-queue]').click(); document.querySelector('[data-open]').click()");
+  await evaluate("document.querySelectorAll('[data-queue]')[0].click(); document.querySelectorAll('[data-queue]')[1].click(); document.querySelector('[data-open]').click()");
   await evaluate("document.querySelector('summary').click()");
   assert.equal(await evaluate("document.querySelector('details[open] a').href"), 'https://www.swebench.com/verified');
   assert(await evaluate("!!document.querySelector('details[open] table')"));
   assert(await evaluate("document.body.innerText.includes('编辑推断') && document.body.innerText.includes('仍不确定')"));
   await evaluate("document.querySelector('#openQueue').click()");
-  assert.equal(await evaluate("document.querySelectorAll('.queue-row').length"), 1);
+  assert.equal(await evaluate("document.querySelectorAll('.queue-row').length"), 2);
   assert(await evaluate("typeof Android.play === 'function'"));
+  if (process.env.TEST_CHINESE_TTS === '1') {
+    const player = "document.querySelector('#player')";
+    const hasState = label => evaluate(player + '.innerText.includes(' + JSON.stringify(label) + ')');
+    const control = action => evaluate("document.querySelector('[data-control=" + action + "]').click()");
+    await evaluate("document.querySelector('[data-listen=queue]').click()");
+    await waitFor(async () => {
+      const notice = await evaluate("document.querySelector('#notice').textContent");
+      assert.equal(notice, '', notice);
+      return hasState('正在朗读');
+    }, 'Chinese narration to start');
+    await control('toggle');
+    await waitFor(() => hasState('已暂停'), 'pause');
+    await control('toggle');
+    await waitFor(() => hasState('正在朗读'), 'resume');
+    await control('next');
+    await waitFor(() => hasState('2/2'), 'the next brief');
+    await control('stop');
+    await waitFor(() => evaluate(player + '.hidden'), 'stop');
+    // Short fixtures exercise utterance completion and automatic queue advance.
+    const queue = [
+      {title: '第一篇', paragraphs: ['第一篇。']},
+      {title: '第二篇', paragraphs: ['第二篇，朗读测试。'.repeat(6)]},
+    ];
+    await evaluate('Android.play(' + JSON.stringify(JSON.stringify(queue)) + ')');
+    await waitFor(() => hasState('第二篇'), 'automatic queue advance');
+    await waitFor(() => evaluate(player + '.hidden'), 'automatic stop at the end');
+    console.log('Verified Chinese TTS, pause/resume, manual skip and automatic queue progression.');
+  }
   await evaluate('location.reload()');
-  await waitFor(() => evaluate("document.querySelectorAll('.queue-row').length === 1"), 'the saved listening queue');
+  await waitFor(() => evaluate("document.querySelectorAll('.queue-row').length === 2"), 'the saved listening queue');
   console.log('Verified APK startup, topic selection, sources, native bridge and saved queue on Android 15.');
 } finally {
   ws.close();

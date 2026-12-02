@@ -12,11 +12,11 @@ permissions:
 
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Verify local selection rules
@@ -25,19 +25,48 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          df -h "$HOME"
           sudo setfacl -m "u:$(whoami):rw" /dev/kvm
-          image="system-images;android-35;google_apis;x86_64"
+          image="system-images;android-35;default;x86_64"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "$image"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n briefs -k "$image" --force
+          cat >> "$HOME/.android/avd/briefs.avd/config.ini" <<'EOF'
+          disk.dataPartition.size=1536M
+          hw.lcd.width=480
+          hw.lcd.height=854
+          hw.lcd.density=160
+          EOF
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Test the published APK on a fresh emulator
         shell: bash
         run: |
           set -euo pipefail
-          "$ANDROID_HOME/emulator/emulator" -avd briefs -no-window -no-audio -gpu swiftshader_indirect -no-boot-anim -no-snapshot > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          df -h "$HOME"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd briefs -memory 2048 -cores 2 -partition-size 2048 -no-metrics -no-window -no-audio -gpu swiftshader_indirect -no-boot-anim -no-snapshot > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
-          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
-          timeout 360 bash -c 'until [[ "$(adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          clean_up() {
+            if [[ "$?" != 0 ]]; then
+              tail -80 "$RUNNER_TEMP/emulator.log"
+              adb devices -l
+              adb -e logcat -b crash -d -t 50 || true
+            fi
+            kill "$emulator_pid" 2>/dev/null || true
+          }
+          trap clean_up EXIT
+          for attempt in {1..120}; do
+            kill -0 "$emulator_pid"
+            boot="$(adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            [[ "$boot" == 1 ]] && break
+            sleep 3
+          done
+          test "$boot" = 1
           adb -e shell input keyevent 82
           adb -e install --no-incremental demo/open-reference-0.1.0.apk
-          node tests/android-smoke.mjs
+          curl --fail --location --retry 3 --output espeak-test.apk https://github.com/espeak-ng/espeak-ng/releases/download/1.52.0/espeak-1.52.0-signed.apk
+          echo "741b46abf84d843f9b0cce80136f60ffee9b9fe591601b9701aa2a9ff99c9ddf  espeak-test.apk" | sha256sum --check
+          adb -e install --no-incremental espeak-test.apk
+          adb -e shell settings put secure tts_default_synth com.reecedunn.espeak
+          adb -e shell am start -W -n com.reecedunn.espeak/.DownloadVoiceData
+          timeout 60 bash -c 'while adb -e shell dumpsys activity activities | grep -E "(mResumedActivity|topResumedActivity).+DownloadVoiceData" >/dev/null; do sleep 1; done'
+          TEST_CHINESE_TTS=1 node tests/android-smoke.mjs
