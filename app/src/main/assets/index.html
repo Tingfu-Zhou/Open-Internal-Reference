@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>择题内参</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="catalog.js"></script>
+    <script defer src="selection.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="mast">
+        <button id="brand" aria-label="择题内参首页">
+          <i class="mark" aria-hidden="true"></i>择题内参</button
+        ><button id="openQueue" class="queue-link">
+          <i class="phones" aria-hidden="true"></i>待听单
+          <span id="count">0</span>
+        </button>
+      </div>
+    </header>
+    <main id="page"></main>
+    <aside id="player" hidden aria-label="播放控制"></aside>
+    <div id="notice" role="status" aria-live="polite"></div>
+  </body>
+</html>
