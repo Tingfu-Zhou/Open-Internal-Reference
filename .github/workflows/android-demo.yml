@@ -1,0 +1,43 @@
+name: Android demo smoke test
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'demo/*.apk'
+      - 'tests/android-smoke.mjs'
+      - '.github/workflows/android-demo.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify local selection rules
+        run: node --test tests/selection.test.cjs
+      - name: Prepare Android 15 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$(whoami):rw" /dev/kvm
+          image="system-images;android-35;google_apis;x86_64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "$image"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n briefs -k "$image" --force
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Test the published APK on a fresh emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/emulator/emulator" -avd briefs -no-window -no-audio -gpu swiftshader_indirect -no-boot-anim -no-snapshot > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          timeout 360 bash -c 'until [[ "$(adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          adb -e shell input keyevent 82
+          adb -e install --no-incremental demo/open-reference-0.1.0.apk
+          node tests/android-smoke.mjs
