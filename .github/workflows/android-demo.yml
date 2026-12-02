@@ -27,15 +27,23 @@ jobs:
           set -euo pipefail
           df -h "$HOME"
           sudo setfacl -m "u:$(whoami):rw" /dev/kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/briefs-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          for var in ANDROID_USER_HOME ANDROID_EMULATOR_HOME ANDROID_AVD_HOME; do
+            echo "$var=${!var}" >> "$GITHUB_ENV"
+          done
           image="system-images;android-35;default;x86_64"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "$image"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n briefs -k "$image" --force
-          cat >> "$HOME/.android/avd/briefs.avd/config.ini" <<'EOF'
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n briefs -k "$image" --path "$ANDROID_AVD_HOME/briefs.avd" --force
+          cat >> "$ANDROID_AVD_HOME/briefs.avd/config.ini" <<'EOF'
           disk.dataPartition.size=1536M
           hw.lcd.width=480
           hw.lcd.height=854
           hw.lcd.density=160
           EOF
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x briefs
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Test the published APK on a fresh emulator
         shell: bash
