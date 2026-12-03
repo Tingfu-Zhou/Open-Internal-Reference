@@ -17,14 +17,15 @@ function draft() {
 function writerCalls(calls) {
   return calls.filter(c => c.url.endsWith("/chat/completions") && JSON.parse(c.body.messages[1].content).sources);
 }
-function setup({ search = () => [a,b], plan = { queries: ["算力 实测"] }, write = () => draft(), finish = () => "stop", settings = config } = {}) {
+const ready = { decision: "ready", findings: [{ claim: "资料披露了交付情况", refs: ["S1.1"] }], gap: "", query: "" };
+function setup({ search = () => [a,b], plan = { queries: ["算力 实测"] }, review = () => ready, write = () => draft(), finish = () => "stop", settings = config } = {}) {
   const calls = [], steps = [];
-  let writes = 0;
+  let writes = 0, reviews = 0;
   async function post(url, key, body) {
     calls.push({ url, key, body });
     if (url.endsWith("/tools/search")) return { results: await search(body) };
     const input = JSON.parse(body.messages[1].content);
-    const output = input.sources ? write(++writes, input) : plan;
+    const output = input.materials ? review(++reviews, input) : input.sources ? write(++writes, input) : plan;
     return { choices: [{ finish_reason: input.sources ? finish(writes) : "stop", message: { content: typeof output === "string" ? output : JSON.stringify(output) } }] };
   }
   return { calls, steps, run: () => Research.generate(topic, settings, post, s => steps.push(s), now) };
@@ -107,13 +108,13 @@ test("transport errors surface immediately without composing an offline substitu
   assert.equal(writerCalls(f.calls).length, 0);
 });
 
-test("each supported level applies to DeepSeek planning, drafting and repair; the default is max", async () => {
+test("each supported level applies to DeepSeek planning, evidence review, drafting and repair; the default is max", async () => {
   for (const requested of [undefined, "low", "high", "max", "off"]) {
     const expected = ["low","high","max"].includes(requested) ? requested : "max";
     const f = setup({ settings: { ...config, effort: requested }, write: i => i === 1 ? {} : draft() });
     assert.equal((await f.run()).effort, expected);
     const chats = f.calls.filter(c => c.url.endsWith("/chat/completions"));
-    assert.equal(chats.length, 3);
+    assert.equal(chats.length, 4);
     assert.ok(chats.every(c => c.body.thinking.type === "enabled" && c.body.reasoning_effort === expected));
     assert.ok(f.calls.filter(c => c.url.endsWith("/search")).every(c => !("reasoning_effort" in c.body)));
   }
@@ -169,4 +170,70 @@ test("when older material is added, the report must still use an available recen
       return r;
     } });
   await assert.rejects(f.run(), /近 90 天/);
+});
+
+const missing = (gap, query) => ({ decision: "follow_up", findings: [], gap, query });
+const extraSource = n => ({ ...a, url: "https://lab" + n + ".example/report", title: "补查报告 " + n });
+const searchCalls = f => f.calls.filter(c => c.url.endsWith("/search"));
+
+test("a targeted search can recover a second site and supports the final report with its original excerpt", async () => {
+  const query = "实际利用率 原始测试";
+  const f = setup({
+    search: body => body.query.startsWith(query) ? [b] : [a],
+    review: (n, data) => {
+      if (n === 1) return missing("缺少原始测试条件", query);
+      assert.equal(data.previousGap, "缺少原始测试条件");
+      assert.equal(data.materials[0].excerpts[0].id, "S1.1");
+      return { ...ready, findings: [{ claim: "利用率有条件", refs: ["S2.1"] }] };
+    },
+    write: (_, data) => {
+      assert.deepEqual(data.review, { findings: [{ claim: "利用率有条件", refs: ["S2.1"] }], gap: "" });
+      return draft();
+    }
+  });
+  const r = await f.run();
+  assert.equal(searchCalls(f).length, 4); // Two recent, one expanded, one targeted.
+  assert.equal(r.windowDays, 365);
+  assert.equal(r.sections[2].refs[0].quote, b.summary);
+  assert.ok(f.steps.some(s => s.includes("1/2") && s.includes("原始测试条件")));
+});
+
+test("two follow-ups bound costs, keep excerpt IDs stable even with a full first batch, and pass the final gap to writing", async () => {
+  const f = setup({
+    plan: { queries: [] },
+    search: body => body.query.startsWith(topic) ? Array.from({length: 8}, (_, i) => extraSource(i)) :
+      [20, 30, 40].map(i => extraSource(i + Number(body.query.charAt(2)))),
+    review: (n, data) => {
+      assert.equal(data.materials.length, 8 + 2 * (n - 1));
+      assert.equal(data.materials[0].title, "补查报告 0");
+      return missing("缺口" + n, "补查" + n);
+    },
+    write: (_, data) => {
+      assert.equal(data.review.gap, "缺口3");
+      assert.equal(data.sources.length, 12);
+      const r = draft();
+      r.issue.refs = ["S12.1"];
+      return r;
+    }
+  });
+  const r = await f.run();
+  assert.equal(searchCalls(f).length, 3);
+  assert.ok(r.sources.some(s => s.id === 12));
+});
+
+test("repeated queries, unchanged search results and invalid review citations stop without certifying the evidence", async () => {
+  for (const [review, searches, gap] of [
+    [missing("缺少口径", "  算力  实测 "), 2, "缺少口径"],
+    [missing("缺少出处", "寻找原始公告"), 3, "缺少出处"],
+    [{ ...ready, findings: [{ claim: "无依据", refs: ["S99.1"] }] }, 2, "未能完成"],
+    ["malformed", 2, "未能完成"]
+  ]) {
+    const f = setup({ review: () => review, write: (_, data) => {
+      assert.ok(data.review.gap.includes(gap));
+      assert.deepEqual(data.review.findings, []);
+      return draft();
+    } });
+    await f.run();
+    assert.equal(searchCalls(f).length, searches);
+  }
 });
