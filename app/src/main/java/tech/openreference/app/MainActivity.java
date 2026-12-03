@@ -28,10 +28,11 @@ public final class MainActivity extends Activity {
         switch (name) {
             case "index.html": return "text/html";
             case "style.css": return "text/css";
-            case "catalog.js": case "selection.js": case "app.js": return "text/javascript";
+            case "catalog.js": case "selection.js": case "research.js": case "research-ui.js": case "app.js": return "text/javascript";
             default: return null;
         }
     }
+    private final ResearchHttp research = new ResearchHttp();
     private WebView web;
     private final Runnable onPlayback = () -> {
         if (web != null) web.evaluateJavascript(
@@ -79,7 +80,8 @@ public final class MainActivity extends Activity {
 
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                if (request.isForMainFrame() && request.hasGesture() && "https".equals(uri.getScheme())
+                if (request.isForMainFrame() && request.hasGesture()
+                        && ("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))
                         && !"appassets.androidplatform.net".equals(uri.getHost())) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
                     catch (ActivityNotFoundException ignored) { toast("没有可打开原文的浏览器"); }
@@ -94,6 +96,15 @@ public final class MainActivity extends Activity {
 
     private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
     private final class ReaderBridge {
+        @JavascriptInterface public void researchPost(int id, String endpoint, String key, String body) {
+            research.post(id, endpoint, key, body, (requestId, payload, error) -> runOnUiThread(() -> {
+                if (web == null || isFinishing() || isDestroyed()) return;
+                String value = org.json.JSONObject.quote(error != null ? error : payload)
+                        .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
+                web.evaluateJavascript("window.researchReply(" + requestId + ","
+                        + (error != null) + "," + value + ")", null);
+            }));
+        }
         @JavascriptInterface public void play(String items) {
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
@@ -127,6 +138,7 @@ public final class MainActivity extends Activity {
         });
     }
     @Override protected void onDestroy() {
+        research.close();
         ((FrameLayout) web.getParent()).removeView(web);
         web.destroy();
         web = null;

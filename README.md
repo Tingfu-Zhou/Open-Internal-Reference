@@ -1,44 +1,28 @@
-# 择题内参 · Android Demo
+# 择题内参 · Android Demo 0.2.0
 
-输入一个兴趣方向，从三个具体问题中选一篇简报。每篇先回答问题，再列出来源事实、编辑推断和仍不确定的地方。点开判断下方的「查看依据」，可以看到原文摘录、来源、发布日期和原文链接。
+输入一个具体主题，例如「中国 AI 算力瓶颈」。应用用你的 API Key 检索近期资料，写成一篇可以在几分钟内读完的中文研报。每段都能展开依据、查看摘录并打开原文。
 
-**[下载 Android 测试版 APK](https://github.com/Tingfu-Zhou/Open-Internal-Reference/raw/refs/heads/main/demo/open-reference-0.1.0.apk)** · Android 8.0 及以上 · 版本 0.1.0
+## 运行和试用
 
-## 第一次试用
+1. 用 Android Studio 打开仓库根目录，选择 JDK 17，安装 Android SDK Platform 35 和 Build Tools 34.0.0。同步 Gradle 后，在 Android 8.0 及以上设备运行 `app`。
+2. 在首页填写研究主题，在「API 设置」填入可用的 DeepSeek API Key，然后点「生成研报」。默认模型 ID 为 `deepseek-flash`。检索和模型调用都计入该账户。密钥仅保留在当前会话，应用不会将它写入本地存储。
+3. 成稿依次展示核心判断、近期变化、关键问题、后续观察。展开任一段的「查看依据」，可核对来源标题、发布日期、支持该段的短摘录及链接。返回首页可以再次打开上次成功生成的文章。
+4. 如需更换写作模型，展开「API 设置」并勾选「使用其他模型写作」，单独填写 HTTPS Base URL、模型 ID 和该服务的 Key。模型须支持 OpenAI Chat Completions 及 JSON 输出。网页检索仍使用 DeepSeek Key。主题和选中的材料会发给所选模型。
 
-1. 输入「我关注开源 AI」，查看三个候选问题及各自的阅读理由。
-2. 打开「开源模型修真实的代码问题，离闭源模型有多远？」，读完简短回答，展开第一条来源事实，核对两个模型的解决率。
-3. 返回首页，改为「我关心本地部署和显存」，比较首个选题有什么变化。
-4. 把准备听的问题加入「待听单」，按加入顺序连续播放。支持锁屏朗读、暂停、继续、下一篇和停止。暂停后从当前段落开头继续。朗读使用手机的中文文字转语音引擎，缺少中文语音时会显示提示。
+在根目录运行 `./gradlew :app:assembleDebug` 也可构建。Windows 使用 `.\gradlew.bat :app:assembleDebug`。生成文件位于 `app/build/outputs/apk/debug/app-debug.apk`。最新源码构建成功后，可从 [Build Android demo](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/workflows/build-android.yml) 对应运行的 Artifacts 下载调试包。
 
-试用结束时可以问自己两件事：哪一个问题是原本没想到、现在却想弄明白的？合上简报之后，还能说出答案和支撑它的一条证据吗？
+## 研报如何生成
 
-## 首版覆盖
+- 模型从主题提取检索方向。应用用原主题及最多两个补充查询调用 DeepSeek Search，请求带正文的结果。先查近 90 天，只采用有日期的资料。材料未覆盖两个站点时补查近 365 天，在成稿上显示扩展范围及实际引用日期。
+- 应用按网址和标题去重，单一站点最多保留两篇，最多八篇进入写作。模型根据这些材料组织四段正文，目标 450–700 字，解释术语，并说明仍待确认的问题。
+- 每条依据须指向本次检索材料中的编号，引文须能在对应材料中逐字找到。检索仅返回摘要时，界面标明「检索摘要摘录」。程序检查引文匹配、跨站点引用和篇幅，未通过时允许模型修订一次。材料不足或核对仍失败时显示具体状态。引文匹配只能证明摘录存在，结论是否恰当由读者对照原文判断。
+- 本版只为新生成的研报提供文字阅读。正文旁的预计收听时长按每分钟约 200 字估算。
 
-| 兴趣方向 | 简报选题 |
-| --- | --- |
-| 开源 AI | 工程修复评测、模型部署显存、多人推理吞吐 |
-| 知识库检索 | 检索遗漏、长材料中的位置效应、引文是否支撑判断 |
-| 光伏与储能 | 装机与实际用电、储能放电时长、动力电池与电网储能需求 |
-
-选题和阅读均可离线使用。9 篇简报随安装包提供，输入通过本地关键词和主题权重匹配，同一主题下的具体关注点会影响排序。没有覆盖的方向会提示改选。材料保留发布时的时间和实验条件，内容随版本更新。打开原文需要联网，系统浏览器负责展示。待听单和上次阅读记录保存在手机上。
-
-## 从源码运行
-
-用 Android Studio 打开仓库根目录，选择 JDK 17，安装 Android SDK Platform 35 和 Build Tools 34.0.0。完成 Gradle 同步后，在模拟器或手机上运行 `app`。无需 API Key 或后端。
-
-也可在仓库根目录使用命令行：
-
-```bash
-./gradlew :app:assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-```
-
-Windows PowerShell 使用 `.\gradlew.bat :app:assembleDebug`。下载的 APK 是本次演示使用的测试签名包，自行构建的调试包使用本机签名。如果系统提示签名冲突，可在另一台设备上测试，或卸载旧包后再安装；卸载会清除本地待听单和阅读记录。
+官方接口说明见 [模型与计费](https://api-docs.deepseek.com/quick_start/pricing/) 和 [Search & Fetch](https://api-docs.deepseek.com/guides/search/)。
 
 ## 代码与验证
 
-- `app/src/main/assets/catalog.js` 保存选题、简报以及逐条关联的来源。论文日期按首次公开日期列出，榜单日期是对应评测结果的发布日期。
-- `selection.js` 负责兴趣匹配和朗读文本，`app.js` 负责阅读、证据展开、待听单和导航。
-- 原生 Java Activity 加载随包提供的阅读界面，`ListeningService` 通过 Android 前台服务、媒体会话与系统中文语音引擎连续朗读。
-- 使用 Node.js 18 或更高版本在根目录运行 `node --test tests/selection.test.cjs`，可检查选题数量、细分兴趣排序、未覆盖输入、证据关联及朗读文本。
+- `app/src/main/assets/research.js` 负责检索规划、来源筛选、提示词和引文核对。`research-ui.js` 负责输入、进度、成稿与逐段依据。
+- `ResearchHttp.java` 通过 Android 原生 HTTPS 发送请求，阅读页从随包资源加载，原文在系统浏览器打开。应用无需自建后端。
+- Node.js 18 及以上可运行 `node --test tests/*.test.cjs`。检索与成稿测试使用模拟接口，覆盖正常生成、日期窗口扩展、资料不足、引文失配修订及自定义服务密钥分流。
+- 首页「浏览离线样刊」保留 0.1.0 的九篇固定简报、兴趣匹配和待听单。仓库中的 `demo/open-reference-0.1.0.apk` 是这一历史版本，仅供体验离线样刊。

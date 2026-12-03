@@ -1,0 +1,140 @@
+"use strict";
+
+const researchScreen = (() => {
+  const fields = { topic: "", key: "", custom: false, base: "", model: "", modelKey: "" };
+  let busy = false, status = "", error = "", report = null;
+  let serial = Math.floor(Math.random() * 1000000000);
+  const pending = new Map();
+
+  window.researchReply = (id, failed, message) => {
+    const request = pending.get(id);
+    if (!request) return;
+    pending.delete(id);
+    if (failed) return request.reject(new Error(message));
+    try { request.resolve(JSON.parse(message)); }
+    catch (_) { request.reject(new Error("接口未返回有效 JSON，请检查 API 设置。")); }
+  };
+  function post(url, key, body) {
+    return new Promise((resolve, reject) => {
+      const id = ++serial;
+      pending.set(id, { resolve, reject });
+      try { window.Android.researchPost(id, url, key, JSON.stringify(body)); }
+      catch (_) {
+        pending.delete(id);
+        reject(new Error("请在新版 Android App 中使用联网生成。"));
+      }
+    });
+  }
+
+  function lastReport() {
+    return report || read("generated.v1", null);
+  }
+  function homeView() {
+    const saved = lastReport();
+    return '<section class="intro"><h1>你想弄清楚<br>什么问题<span>？</span></h1>' +
+      '<p>输入一个主题，检索近期公开资料，生成一篇可逐段核对来源的短研报。</p></section>' +
+      '<form id="researchForm" autocomplete="off"><fieldset id="researchFields">' +
+      '<label class="field-title" for="researchTopic">研究主题</label>' +
+      '<textarea id="researchTopic" maxlength="100" required rows="2" placeholder="例如：中国 AI 算力瓶颈"></textarea>' +
+      '<details id="apiSettings"><summary>API 设置 · <span id="providerName"></span></summary>' +
+      '<label for="dsKey">DeepSeek API Key</label><input required id="dsKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…">' +
+      '<p class="muted">默认用这把 Key 检索和写作，费用计入你的账户。密钥仅在本次打开期间使用。</p>' +
+      '<label class="switch-model"><input type="checkbox" id="customProvider"> 使用其他模型写作</label>' +
+      '<div id="customFields" hidden><label for="modelBase">兼容 OpenAI 的 Base URL</label><input id="modelBase" type="url" placeholder="https://服务地址/v1">' +
+      '<label for="modelId">模型 ID</label><input id="modelId" spellcheck="false">' +
+      '<label for="modelKey">该服务的 API Key</label><input type="password" id="modelKey" autocomplete="off" spellcheck="false">' +
+      '<p class="muted">主题与检索材料会发给该模型。网页检索仍使用上面的 DeepSeek Key。</p></div>' +
+      '</details><button class="primary generate" type="submit">生成研报 →</button></fieldset></form>' +
+      '<p id="researchStatus" class="muted" role="status" aria-live="polite"></p><p id="researchError" class="error" role="alert"></p>' +
+      (saved ? '<h2 class="section-title">上次生成</h2><button class="recent" data-report>' + esc(saved.title) + '　→</button>' : '') +
+      '<button class="textBtn sample-link" data-samples>浏览离线样刊 →</button>';
+  }
+
+  function updateStatus() {
+    const form = document.getElementById("researchForm");
+    if (!form) return;
+    document.getElementById("researchFields").disabled = busy;
+    form.setAttribute("aria-busy", String(busy));
+    document.getElementById("researchStatus").textContent = status;
+    document.getElementById("researchError").textContent = error;
+  }
+  function mountHome() {
+    const el = id => document.getElementById(id);
+    const inputs = { researchTopic: "topic", dsKey: "key", modelBase: "base", modelId: "model", modelKey: "modelKey" };
+    for (const [id, field] of Object.entries(inputs)) {
+      el(id).value = fields[field];
+      el(id).addEventListener("input", () => {
+        fields[field] = el(id).value;
+        // A credential entered for one endpoint must not follow an edit to another.
+        if (field === "base") { fields.modelKey = ""; el("modelKey").value = ""; }
+      });
+    }
+    el("apiSettings").open = !fields.key;
+    el("customProvider").checked = fields.custom;
+    function toggleProvider() {
+      fields.custom = el("customProvider").checked;
+      el("customFields").hidden = !fields.custom;
+      el("providerName").textContent = fields.custom ? "自定义模型" : "DeepSeek Flash";
+      for (const id of ["modelBase", "modelId", "modelKey"]) el(id).required = fields.custom;
+    }
+    toggleProvider();
+    el("customProvider").addEventListener("change", toggleProvider);
+    el("researchForm").addEventListener("invalid", event => {
+      if (el("apiSettings").contains(event.target)) el("apiSettings").open = true;
+    }, true);
+    el("researchForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      if (busy) return;
+      // Read inputs on submit as well, including values filled by the OS.
+      for (const [id, field] of Object.entries(inputs)) fields[field] = el(id).value.trim();
+      const config = { base: fields.custom ? fields.base : Research.api, model: fields.custom ? fields.model : Research.model,
+        modelKey: fields.custom ? fields.modelKey : fields.key, searchKey: fields.key };
+      if (document.activeElement) document.activeElement.blur();
+      el("apiSettings").open = false;
+      busy = true;
+      error = ""; status = "";
+      updateStatus();
+      try {
+        const result = await Research.generate(fields.topic, config, post, message => {
+          status = message; updateStatus();
+        });
+        report = result;
+        try { save("generated.v1", result); } catch (_) { note("本次研报可阅读，设备未能保存副本。"); }
+        status = "";
+        if (here().screen === "home") show({ screen: "generated" });
+      } catch (e) {
+        error = e.message;
+        status = "";
+        if (here().screen === "home" && /Key|余额|API|HTTP/.test(error)) el("apiSettings").open = true;
+      } finally {
+        busy = false;
+        updateStatus();
+      }
+    });
+    updateStatus();
+  }
+
+  function article() {
+    const r = lastReport();
+    if (!r) return back("返回首页") + '<p>尚无已生成的研报。</p>';
+    const cited = new Map(r.sources.map(s => [s.id, s]));
+    const dates = r.sources.map(s => s.date).sort();
+    const passages = r.sections.map(p => {
+      const refs = p.refs.map(ref => {
+        const s = cited.get(ref.id);
+        return '<div class="source"><strong>[' + s.id + '] ' + esc(s.title) + '</strong><span>' +
+          esc(s.publisher) + ' · ' + esc(s.date) + '</span><small>' + esc(s.kind) + '摘录</small><blockquote>' +
+          esc(ref.quote) + '</blockquote><a rel="noreferrer" href="' + esc(s.url) + '">打开原文 ↗</a></div>';
+      }).join("");
+      return '<section class="' + (p.key === "lead" ? "answer" : "passage") + '"><h2 class="type">' +
+        esc(p.label) + '</h2><p>' + esc(p.text) + '</p><details><summary>查看依据 · ' + p.refs.length +
+        ' 条</summary>' + refs + '</details></section>';
+    }).join("");
+    return back("返回首页") + '<article class="detail generated"><div class="label">专题研报 · ' +
+      esc(r.today) + '</div><h1>' + esc(r.title) + '</h1><p class="why">' + esc(r.topic) + ' · 正文 ' + r.chars +
+      ' 字 · 预计收听 ' + Math.max(1, Math.round(r.chars / 200)) + ' 分钟</p>' +
+      '<p class="coverage">引用 ' + r.sources.length + ' 篇资料，发布于 ' + esc(dates[0]) + ' 至 ' + esc(dates[dates.length-1]) +
+      (r.windowDays > 90 ? '。近 90 天资料不足，已扩大至近一年检索。' : '。') + '</p>' + passages + '</article>';
+  }
+  return { homeView, mountHome, article };
+})();

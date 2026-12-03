@@ -588,3 +588,22 @@ button:active {
     max-width: 88%;
   }
 }
+
+#researchForm { margin: 25px 0 12px; }
+#researchFields { margin: 0; padding: 0; border: 0; min-width: 0; }
+#researchForm label { display: block; font-size: 14px; margin: 12px 0 5px; font-weight: 600; }
+#researchForm .field-title { font-size: 16px; }
+#researchForm textarea, #researchForm input:not([type=checkbox]) {
+  display: block; width: 100%; padding: 11px 12px; color: var(--ink); background: #fffefa;
+  border: 1px solid #a4ad9e; border-radius: 5px; font: inherit; font-size: 16px;
+}
+#researchForm textarea { resize: vertical; min-height: 78px; }
+#researchForm input:focus, #researchForm textarea:focus { outline: 2px solid var(--pine); }
+#apiSettings { border-bottom: 1px solid var(--line); margin: 12px 0 16px; padding-bottom: 6px; }
+#apiSettings .muted { margin: 6px 0 10px; font-size: 12px; }
+#researchForm .switch-model { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+.generate { width: 100%; }
+.sample-link { margin-top: 18px; }
+.coverage { font-size: 12px; color: var(--dim); margin: 8px 0 18px; }
+.generated .type { font-size: 15px; }
+.generated .source small { margin-top: 6px; }

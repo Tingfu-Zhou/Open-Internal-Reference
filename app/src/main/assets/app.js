@@ -88,10 +88,10 @@ function queueButton(id) {
     "</button>"
   );
 }
-function renderHome() {
+function renderSamples() {
   const feature = byId.get("code-gap");
   return (
-    '<section class="intro"><div class="label">兴趣选题</div><h1>你想认真了解<br>哪个方向<span>？</span></h1><p>写下一个兴趣，从三个具体问题里选一篇内参。</p></section>' +
+    back("返回首页") + '<section class="intro"><div class="label">离线样刊</div><h1>你想认真了解<br>哪个方向<span>？</span></h1><p>写下一个兴趣，从三个具体问题里选一篇内参。</p></section>' +
     '<form class="search" id="search"><input id="interest" aria-label="兴趣方向" maxlength="100" placeholder="例如：开源 AI 的本地部署" enterkeyhint="search" value="' +
     esc(draft) +
     '"><button>发现问题 →</button></form><div id="error" role="alert"></div>' +
@@ -243,7 +243,7 @@ function renderQueue() {
     back("返回") +
     '<div class="label">连续收听</div><h1 class="heading">我的待听单</h1>' +
     (!queue.length
-      ? '<div class="empty"><strong>待听单还是空的</strong><p class="muted">在候选问题或简报里点「加入待听」，出发前就能排好顺序。</p></div><button class="primary" data-home>去选题 →</button>'
+      ? '<div class="empty"><strong>待听单还是空的</strong><p class="muted">在候选问题或简报里点「加入待听」，出发前就能排好顺序。</p></div><button class="primary" data-samples>去选题 →</button>'
       : '<p class="muted">共 ' +
         queue.length +
         ' 篇，按加入顺序播放。</p><div class="actions queue-list"><button class="primary" data-listen="queue">▷ 连续收听</button></div><div class="queue-list">' +
@@ -268,7 +268,13 @@ function render() {
   else if (route.screen === "brief" && byId.has(route.id))
     page.innerHTML = renderBrief(byId.get(route.id));
   else if (route.screen === "queue") page.innerHTML = renderQueue();
-  else page.innerHTML = renderHome();
+  else if (route.screen === "samples") page.innerHTML = renderSamples();
+  else if (route.screen === "generated") page.innerHTML = researchScreen.article();
+  else {
+    page.innerHTML = researchScreen.homeView();
+    researchScreen.mountHome();
+  }
+  document.getElementById("openQueue").hidden = ["home", "generated"].includes(route.screen);
   document.getElementById("count").textContent = queue.length;
   window.scrollTo(0, route.scroll || 0);
 }
@@ -307,6 +313,8 @@ document.addEventListener("click", (e) => {
   if (!button) return;
   const data = button.dataset;
   if (button.id === "brand" || "home" in data) home();
+  else if ("samples" in data) show({ screen: "samples" });
+  else if ("report" in data) show({ screen: "generated" });
   else if (button.id === "openQueue" && here().screen !== "queue")
     show({ screen: "queue" });
   else if ("back" in data) goBack();
