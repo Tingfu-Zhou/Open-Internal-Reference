@@ -16,7 +16,7 @@ import java.util.concurrent.Executors;
 
 import javax.net.ssl.HttpsURLConnection;
 
-/** Transport for the bundled reader page. API keys live only in the current request/session. */
+/** Transport for the bundled reader page. The caller supplies the credential for each request. */
 final class ResearchHttp implements AutoCloseable {
     interface Reply { void send(int id, String payload, String error); }
 

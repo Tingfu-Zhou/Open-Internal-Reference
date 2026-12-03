@@ -75,8 +75,36 @@ async function generated(title) {
   await click('.generated [data-queue]');
   await wait('document.querySelector(".generated [data-queue]")?.getAttribute("aria-pressed")==="true"', 'saved playlist membership');
 }
-try {
+async function testReader() {
   await wait('!!document.querySelector("#researchTopic")', 'reader initialization');
+  if (process.argv.includes('--save-settings')) {
+    await evaluate(`document.querySelector('#apiSettings').open = true;
+      document.querySelector('#customProvider').click();
+      const entries = { modelBase: 'https://provider.example/v1', dsKey: 'search-fixture',
+        modelId: 'custom-model', modelKey: 'provider-fixture' };
+      for (const [id, value] of Object.entries(entries)) {
+        const input = document.getElementById(id);
+        input.value = value; input.dispatchEvent(new Event('input'));
+      }
+      document.querySelector('#saveApi').click();`);
+    assert.equal(await evaluate('document.querySelector("#notice").textContent'), 'API 设置已保存到本机');
+    const encrypted = adb('shell', 'run-as', 'tech.openreference.app', 'cat', 'shared_prefs/research_credentials.xml');
+    assert.ok(encrypted.includes('encrypted') && !/search-fixture|provider-fixture/.test(encrypted));
+    return;
+  }
+  if (process.argv.includes('--check-settings')) {
+    assert.equal(await evaluate(`document.querySelector('#dsKey').value === 'search-fixture' &&
+      document.querySelector('#modelKey').value === 'provider-fixture' &&
+      document.querySelector('#modelBase').value === 'https://provider.example/v1' &&
+      document.querySelector('#modelId').value === 'custom-model' &&
+      document.querySelector('#customProvider').checked`), true);
+    await evaluate(`document.querySelector('#modelBase').value = 'https://new.example';
+      document.querySelector('#modelBase').dispatchEvent(new Event('input'));`);
+    assert.equal(await evaluate('document.querySelector("#modelKey").value'), '');
+    await click('#forgetApi');
+    assert.equal(await evaluate('Android.readApiSettings()'), '{}');
+    assert.equal(await evaluate('document.querySelector("#dsKey").value'), '');
+  }
   // Recreate the storage layout of a 0.2.x install, then reopen the app.
   await evaluate("new Promise((ok,fail)=>{const r=indexedDB.deleteDatabase('open-reference-reader');r.onsuccess=()=>ok(true);r.onerror=fail})");
   await evaluate('localStorage.setItem("ref.generated.v1",' + JSON.stringify(JSON.stringify(fixture('旧版研报'))) + ');localStorage.setItem("ref.queue",JSON.stringify(["code-gap","moe-memory"]));window.beforeMigration=true');
@@ -89,6 +117,7 @@ try {
   await click('[data-row=code-gap] [data-queue]');
   await wait('document.querySelector("#count").textContent==="0"', 'removed sample');
   await generated('第一篇研报');
+  assert.equal(await evaluate('JSON.parse(Android.readApiSettings()).key === "fixture"'), true);
   await generated('第二篇研报');
   await click('.generated summary');
   assert.equal(await evaluate('document.querySelector("details[open] a").href'),'https://example.org/article');
@@ -139,6 +168,9 @@ try {
   await click('#brand'); await click('[data-open=code-gap]'); await click('.detail summary');
   assert.equal(await evaluate('document.querySelector("details[open] a").href'),'https://www.swebench.com/verified');
   console.log('Verified migration, archive, sources, single sample, touch sorting, deletion, and persistence on Android.');
+}
+try {
+  await testReader();
 } catch (error) {
   console.error('Reader diagnostics:', await evaluate(`({
     page: document.title, path: location.pathname, view: typeof here === 'function' ? here().screen : null,

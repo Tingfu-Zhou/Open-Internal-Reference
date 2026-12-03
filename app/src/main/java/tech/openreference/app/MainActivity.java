@@ -33,6 +33,7 @@ public final class MainActivity extends Activity {
         }
     }
     private final ResearchHttp research = new ResearchHttp();
+    private ApiSettings apiSettings;
     private WebView web;
     private final Runnable onPlayback = () -> {
         if (web != null) web.evaluateJavascript(
@@ -55,6 +56,7 @@ public final class MainActivity extends Activity {
                 return WindowInsets.CONSUMED;
             });
         }
+        apiSettings = new ApiSettings(this);
         web = new WebView(this);
         web.setBackgroundColor(paper);
         web.getSettings().setJavaScriptEnabled(true);
@@ -98,6 +100,16 @@ public final class MainActivity extends Activity {
 
     private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
     private final class ReaderBridge {
+        @JavascriptInterface public String readApiSettings() {
+            try { return apiSettings.load(); }
+            catch (Exception ignored) { return null; }
+        }
+        @JavascriptInterface public boolean writeApiSettings(String json) {
+            try { return apiSettings.save(json); }
+            catch (Exception ignored) { return false; }
+        }
+        @JavascriptInterface public boolean clearApiSettings() { return apiSettings.clear(); }
+
         @JavascriptInterface public void researchPost(int id, String endpoint, String key, String body) {
             research.post(id, endpoint, key, body, (requestId, payload, error) -> runOnUiThread(() -> {
                 if (web == null || isFinishing() || isDestroyed()) return;

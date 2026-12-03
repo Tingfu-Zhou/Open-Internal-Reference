@@ -3,6 +3,16 @@
 const researchScreen = (() => {
   const fields = { topic: "", key: "", custom: false, base: "", model: "", modelKey: "", effort: null };
   let busy = false, status = "", error = "";
+  if (window.Android && window.Android.readApiSettings) {
+    try {
+      const stored = JSON.parse(window.Android.readApiSettings());
+      for (const name of ["key", "base", "model", "modelKey"])
+        if (typeof stored[name] === "string") fields[name] = stored[name];
+      fields.custom = stored.custom === true;
+    } catch (_) {
+      error = "未能读取本机 API 设置，请重新填写并保存。";
+    }
+  }
   let serial = Math.floor(Math.random() * 1000000000);
   const pending = new Map();
 
@@ -37,12 +47,14 @@ const researchScreen = (() => {
       '<option value="low">low</option><option value="high">high</option><option value="max" selected>max（推荐）</option></select></div>' +
       '<details id="apiSettings"><summary>API 设置 · <span id="providerName"></span></summary>' +
       '<label for="dsKey">DeepSeek API Key</label><input required id="dsKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…">' +
-      '<p class="muted">默认用这把 Key 检索和写作，费用计入你的账户。密钥仅在本次打开期间使用。</p>' +
+      '<p class="muted">默认用这把 Key 检索和写作，费用计入你的账户。点击保存或生成研报后，本机会加密记住 API 设置。</p>' +
       '<label class="switch-model"><input type="checkbox" id="customProvider"> 使用其他模型写作</label>' +
       '<div id="customFields" hidden><label for="modelBase">兼容 OpenAI 的 Base URL</label><input id="modelBase" type="url" placeholder="https://服务地址/v1">' +
       '<label for="modelId">模型 ID</label><input id="modelId" spellcheck="false">' +
       '<label for="modelKey">该服务的 API Key</label><input type="password" id="modelKey" autocomplete="off" spellcheck="false">' +
       '<p class="muted">主题与检索材料会发给该模型。网页检索仍使用上面的 DeepSeek Key。</p></div>' +
+      '<button class="textBtn" type="button" id="saveApi">保存 API 设置</button> ' +
+      '<button class="textBtn" type="button" id="forgetApi">清除已存设置</button>' +
       '</details><button class="primary generate" type="submit">生成研报 →</button></fieldset></form>' +
       '<p id="researchStatus" class="muted" role="status" aria-live="polite"></p><p id="researchError" class="error" role="alert"></p>' +
       (saved ? '<h2 class="section-title">上次生成</h2><button class="recent" data-open="' + saved.id + '">' + esc(saved.title) + '　→</button>' : '') +
@@ -92,6 +104,51 @@ const researchScreen = (() => {
     }
     toggleProvider();
     el("customProvider").addEventListener("change", toggleProvider);
+    function collectApiSettings() {
+      const base = el("modelBase").value.trim();
+      const modelKey = el("modelKey").value.trim();
+      // Autofill can change the URL without dispatching input.
+      if (base !== fields.base.trim() && modelKey && modelKey === fields.modelKey.trim()) {
+        el("modelKey").value = "";
+        fields.modelKey = "";
+        throw new Error("模型地址已变更，请重新输入该服务的 API Key。");
+      }
+      const settings = { key: el("dsKey").value.trim(), custom: el("customProvider").checked,
+        base, model: el("modelId").value.trim(), modelKey };
+      if (!settings.key) throw new Error("请输入 DeepSeek API Key。");
+      if (settings.custom) {
+        Research.chatEndpoint(base);
+        if (!settings.model || !modelKey) throw new Error("请补全自定义模型 ID 和 API Key。");
+      }
+      Object.assign(fields, settings);
+      return settings;
+    }
+    function persist(settings) {
+      return window.Android && window.Android.writeApiSettings &&
+        window.Android.writeApiSettings(JSON.stringify(settings));
+    }
+    el("saveApi").addEventListener("click", () => {
+      try {
+        if (!persist(collectApiSettings())) throw new Error("未能保存 API 设置，请重试。");
+        error = "";
+        note("API 设置已保存到本机");
+      } catch (e) { error = e.message; }
+      updateStatus();
+    });
+    el("forgetApi").addEventListener("click", () => {
+      if (!window.Android || !window.Android.clearApiSettings || !window.Android.clearApiSettings()) {
+        error = "未能清除 API 设置，请重试。";
+      } else {
+        for (const id of ["dsKey", "modelBase", "modelId", "modelKey"]) {
+          fields[inputs[id]] = ""; el(id).value = "";
+        }
+        el("customProvider").checked = false;
+        toggleProvider();
+        error = "";
+        note("已清除本机 API 设置");
+      }
+      updateStatus();
+    });
     el("researchForm").addEventListener("invalid", event => {
       if (el("apiSettings").contains(event.target)) el("apiSettings").open = true;
     }, true);
@@ -99,7 +156,11 @@ const researchScreen = (() => {
       event.preventDefault();
       if (busy) return;
       // Read inputs on submit as well, including values filled by the OS.
-      for (const [id, field] of Object.entries(inputs)) fields[field] = el(id).value.trim();
+      fields.topic = el("researchTopic").value.trim();
+      let settings;
+      try { settings = collectApiSettings(); }
+      catch (e) { error = e.message; el("apiSettings").open = true; updateStatus(); return; }
+      if (!persist(settings)) note("本次可继续生成，API 设置未能保存");
       const config = { base: fields.custom ? fields.base : Research.api, model: fields.custom ? fields.model : Research.model,
         modelKey: fields.custom ? fields.modelKey : fields.key, searchKey: fields.key, effort: effort.value };
       if (document.activeElement) document.activeElement.blur();

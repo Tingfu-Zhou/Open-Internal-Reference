@@ -5,6 +5,8 @@ on:
     paths:
       - 'app/src/main/java/tech/openreference/app/ListeningService.java'
       - 'app/src/main/assets/library.js'
+      - 'app/src/main/assets/research-ui.js'
+      - 'app/src/main/java/tech/openreference/app/ApiSettings.java'
       - 'tests/android-smoke.mjs'
       - '.github/workflows/android-demo.yml'
 
@@ -84,4 +86,6 @@ jobs:
           adb -e shell settings put secure tts_default_synth com.reecedunn.espeak
           adb -e shell am start -W -n com.reecedunn.espeak/.DownloadVoiceData
           timeout 60 bash -c 'while adb -e shell dumpsys activity activities | grep -E "(mResumedActivity|topResumedActivity).+DownloadVoiceData" >/dev/null; do sleep 1; done'
-          TEST_CHINESE_TTS=1 node tests/android-smoke.mjs
+          node tests/android-smoke.mjs --save-settings
+          adb -e shell am force-stop tech.openreference.app
+          TEST_CHINESE_TTS=1 node tests/android-smoke.mjs --check-settings
