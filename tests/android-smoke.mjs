@@ -15,7 +15,7 @@ async function waitFor(check, description) {
   }
   throw new Error('Timed out waiting for ' + description);
 }
-adb('shell', 'am', 'start', '-n', 'tech.openreference.app/.MainActivity');
+adb('shell', 'am', 'start', '-n', 'tech.openreference.app.research/tech.openreference.app.MainActivity');
 const socket = await waitFor(() => {
   const row = adb('shell', 'cat', '/proc/net/unix').split('\n')
     .find(line => line.includes('@webview_devtools_remote_'));

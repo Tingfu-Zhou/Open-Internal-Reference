@@ -1,8 +1,21 @@
-# 择题内参 · Android Demo 0.3.0
+# 择题内参 · Android 深度研究实验版
 
 输入一个具体主题，例如「中国 AI 算力瓶颈」。应用用你的 API Key 检索近期资料，写成一篇可以在几分钟内读完的中文研报。每段都能展开依据、查看摘录并打开原文。
 
-## 运行和试用
+## 下载安装
+
+在 Android 8.0 或以上手机上打开 [下载研究版 APK](https://github.com/Tingfu-Zhou/Open-Internal-Reference/raw/refs/heads/experiment/iterative-research/demo/open-reference-0.3.0-research.apk)，下载后点开文件安装。如系统提示，可为本次使用的浏览器或文件管理器允许安装应用。
+
+桌面名称为「择题内参·研究版」，版本为 `0.3.0-research`。实验版使用独立包名 `tech.openreference.app.research`，可以和原版同时安装。两者的研报库、待听单和设置分别保存。首次体验可直接阅读离线样刊；生成自己的研报需要在首页填写 DeepSeek API Key。
+
+## 实验分支状态 · 2026-12-03
+
+- **研究流程**：首轮检索后，模型对照摘录评估能否作答。若存在影响判断的证据缺口，每轮发起一次定向查询，最多两轮。证据充足、查询重复或没有新增来源时提前写稿。四段听稿保留逐段原文依据，未解决的缺口会交给写作模型在末段说明。
+- **已验证**：17 项自动化测试通过。GitHub Actions 成功构建 debug APK，APK v2 签名验证通过，并逐字节核对了包内的研究脚本与构建源码。[构建记录](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47130331843)
+- **待验证**：真实 DeepSeek API 调用的等待时间、单篇费用和补查效果，以及用户手机上的安装、联网生成与朗读体验。自动化研究测试使用模拟接口。
+- **下载校验**：APK 大小为 50,686 字节，SHA-256 为 `c30f532b7f170b72c41a309594ece1de1fc3dc4c2ca6a7ac715cf9b5bde9f725`。
+
+## 源码构建与试用
 
 1. 用 Android Studio 打开仓库根目录，选择 JDK 17，安装 Android SDK Platform 35 和 Build Tools 34.0.0。同步 Gradle 后，在 Android 8.0 及以上设备运行 `app`。
 2. 在首页填写研究主题，在「API 设置」填入可用的 DeepSeek API Key，然后点「生成研报」。默认模型 ID 为 `deepseek-flash`。首页可选择 low、high 或 max 推理等级，首次使用推荐并预选 max。应用记住你最近选择的档位，检索规划、证据评估、写作及自动修订都使用该档位。检索和模型调用都计入该账户。密钥仅保留在当前会话，应用不会将它写入本地存储。
