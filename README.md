@@ -18,6 +18,25 @@
 - 点「连续收听」按列表顺序播完各篇，支持锁屏、暂停、继续和下一篇。在播放中调整顺序会更新后续篇目。移除当前正在连播的文章会切至下一篇。
 - 同签名覆盖安装时，0.2.x 留在本机的“上次生成”会自动迁入研报库。旧版曾被后续生成覆盖的文章无法恢复。卸载会清除本机数据。
 
+<a id="apk-migration"></a>
+### 两个调试包签名不同时，如何保留上篇研报
+
+GitHub Actions 构建的 0.2.1 和 0.3.0 使用了不同的调试签名。若需要保留旧包中的“上次生成”，请先备份这篇文章。以下步骤适用于允许 WebView 调试的测试包。
+
+1. 手机开启 USB 调试并连接电脑，打开旧版 App 的首页。电脑 Chrome 打开 `chrome://inspect/#devices`，在「择题内参」的 WebView 下点 **inspect**。在 Console 执行以下命令，它会把当前研报复制为 JSON。把剪贴板保存到电脑上的文本文件，确认能看到标题、正文和来源后再换装新版。
+
+   ```js
+   const previous = localStorage.getItem("ref.generated.v1");
+   if (!previous || !JSON.parse(previous).title) throw new Error("没有找到上次生成的研报");
+   copy(previous);
+   ```
+
+2. 在新版首页打开同一个调试入口，在 Console 输入 `const restored = `，在等号后粘贴刚保存的整份 JSON，然后按回车。接着执行下面一行，即可在研报库核对标题与依据。
+
+   ```js
+   await saveGenerated(restored); show({ screen: "library" });
+   ```
+
 ## 研报如何生成
 
 - 模型从主题提取检索方向。应用用原主题及最多两个补充查询调用 DeepSeek Search，请求带正文的结果。先查近 90 天，只采用有日期的资料。材料未覆盖两个站点时补查近 365 天，在成稿上显示扩展范围及实际引用日期。

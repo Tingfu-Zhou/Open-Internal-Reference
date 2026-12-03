@@ -79,7 +79,9 @@ try {
   await wait('!!document.querySelector("#researchTopic")', 'reader initialization');
   // Recreate the storage layout of a 0.2.x install, then reopen the app.
   await evaluate("new Promise((ok,fail)=>{const r=indexedDB.deleteDatabase('open-reference-reader');r.onsuccess=()=>ok(true);r.onerror=fail})");
-  await evaluate('localStorage.setItem("ref.generated.v1",' + JSON.stringify(JSON.stringify(fixture('旧版研报'))) + ');localStorage.setItem("ref.queue",JSON.stringify(["code-gap","moe-memory"]));location.reload()');
+  await evaluate('localStorage.setItem("ref.generated.v1",' + JSON.stringify(JSON.stringify(fixture('旧版研报'))) + ');localStorage.setItem("ref.queue",JSON.stringify(["code-gap","moe-memory"]));window.beforeMigration=true');
+  await command('Page.reload', {});
+  await wait('window.beforeMigration === undefined && !!document.querySelector("#researchTopic")','fresh document after migration');
   await wait('document.querySelector("[data-open=report-legacy]")?.textContent.includes("旧版研报")','migrated last report');
   await click('[data-library]'); await size(1);
   await click('#openQueue');
@@ -100,7 +102,7 @@ try {
   }
   await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await wait('findItem(queue[0]).title==="第二篇研报"', 'committed touch drag');
-  await evaluate('location.reload()');
+  await command('Page.reload', {});
   await wait('document.querySelectorAll("[data-row]").length===2', 'restored playlist');
   assert.deepEqual(await queueOrder(), ['第二篇研报','第一篇研报']);
   const firstId = await evaluate('document.querySelector("[data-row]").dataset.row');
@@ -133,10 +135,20 @@ try {
   }
   await click('#openQueue');
   assert.deepEqual(await queueOrder(), ['第一篇研报']);
-  await evaluate('location.reload()'); await wait('document.querySelectorAll("[data-row]").length===1','persisted removal');
+  await command('Page.reload', {}); await wait('document.querySelectorAll("[data-row]").length===1','persisted removal');
   await click('#brand'); await click('[data-open=code-gap]'); await click('.detail summary');
   assert.equal(await evaluate('document.querySelector("details[open] a").href'),'https://www.swebench.com/verified');
   console.log('Verified migration, archive, sources, single sample, touch sorting, deletion, and persistence on Android.');
+} catch (error) {
+  console.error('Reader diagnostics:', await evaluate(`({
+    page: document.title, path: location.pathname, view: typeof here === 'function' ? here().screen : null,
+    initialized: typeof library !== 'undefined', stored: typeof reports !== 'undefined' ? reports.map(r=>r.id) : null,
+    queue: typeof queue !== 'undefined' ? queue : null, legacy: !!localStorage.getItem('ref.generated.v1'),
+    beforeMigration: !!window.beforeMigration, notice: document.querySelector('#notice')?.textContent,
+    elements: Array.from(document.querySelectorAll('[data-open]'),b=>b.dataset.open),
+    player: document.querySelector('#player')?.textContent
+  })`).catch(() => 'WebView unavailable'));
+  throw error;
 } finally {
   ws.close();
   adb('forward', '--remove', 'tcp:' + port);

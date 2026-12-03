@@ -80,6 +80,8 @@ public final class MainActivity extends Activity {
 
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
+                if (request.isForMainFrame() && "GET".equals(request.getMethod())
+                        && (ORIGIN + "index.html").equals(uri.toString())) return false;
                 if (request.isForMainFrame() && request.hasGesture()
                         && ("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))
                         && !"appassets.androidplatform.net".equals(uri.getHost())) {
