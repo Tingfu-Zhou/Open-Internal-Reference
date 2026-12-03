@@ -33,15 +33,15 @@ await new Promise((resolve, reject) => {
   ws.addEventListener('error', reject, { once: true });
 });
 let serial = 0;
-async function evaluate(expression) {
+async function command(method, params) {
   const id = ++serial;
   return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => finish(new Error('No WebView response: ' + expression)), 30000);
+    const timeout = setTimeout(() => finish(new Error('No WebView response: ' + method)), 30000);
     const onMessage = event => {
       const answer = JSON.parse(event.data);
       if (answer.id !== id) return;
-      const error = answer.error || answer.result.exceptionDetails;
-      finish(error && new Error(JSON.stringify(error)), answer.result?.result.value);
+      const error = answer.error || answer.result?.exceptionDetails;
+      finish(error && new Error(JSON.stringify(error)), answer.result);
     };
     function finish(error, result) {
       clearTimeout(timeout);
@@ -50,53 +50,93 @@ async function evaluate(expression) {
       else resolve(result);
     }
     ws.addEventListener('message', onMessage);
-    ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, returnByValue: true } }));
+    ws.send(JSON.stringify({ id, method, params }));
   });
 }
 
+async function evaluate(expression) {
+  return (await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
+}
+const click = selector => evaluate('document.querySelector(' + JSON.stringify(selector) + ').click()');
+const wait = (expression, label) => waitFor(() => evaluate(expression), label);
+const size = n => wait('document.querySelectorAll(".result").length === ' + n, 'library size ' + n);
+const queueOrder = () => evaluate('Array.from(document.querySelectorAll("[data-row] .recent"), b => b.textContent)');
+function fixture(title) {
+  return { title, topic: '测试主题', today: '2026-12-03', chars: 25, windowDays: 90,
+    sources: [{id:1,title:'测试来源',url:'https://example.org/article',date:'2026-11-30',publisher:'测试机构',kind:'网页正文'}],
+    sections: [{key:'lead',label:'核心判断',text:'第一段。',refs:[{id:1,quote:'原文摘录'}]},
+      {key:'issue',label:'关键问题',text:'第二段。',refs:[{id:1,quote:'原文摘录'}]}] };
+}
+async function generated(title) {
+  await click('#brand');
+  await evaluate('Research.generate = async () => (' + JSON.stringify(fixture(title)) + ')');
+  await evaluate('document.querySelector("#researchTopic").value="测试主题"; document.querySelector("#dsKey").value="fixture"; document.querySelector(".generate").click()');
+  await wait('document.querySelector(".generated h1")?.textContent === ' + JSON.stringify(title), 'new saved report');
+  await click('.generated [data-queue]');
+  await wait('document.querySelector(".generated [data-queue]")?.getAttribute("aria-pressed")==="true"', 'saved playlist membership');
+}
 try {
-  await waitFor(() => evaluate("typeof window.appBack === 'function'"), 'the reader');
-  await evaluate("document.querySelector('#interest').value='开源 AI'; document.querySelector('#search button').click()");
-  assert.equal(await evaluate("document.querySelectorAll('.result').length"), 3);
-  await evaluate("document.querySelectorAll('[data-queue]')[0].click(); document.querySelectorAll('[data-queue]')[1].click(); document.querySelector('[data-open]').click()");
-  await evaluate("document.querySelector('summary').click()");
-  assert.equal(await evaluate("document.querySelector('details[open] a').href"), 'https://www.swebench.com/verified');
-  assert(await evaluate("!!document.querySelector('details[open] table')"));
-  assert(await evaluate("document.body.innerText.includes('编辑推断') && document.body.innerText.includes('仍不确定')"));
-  await evaluate("document.querySelector('#openQueue').click()");
-  assert.equal(await evaluate("document.querySelectorAll('.queue-row').length"), 2);
-  assert(await evaluate("typeof Android.play === 'function'"));
-  if (process.env.TEST_CHINESE_TTS === '1') {
-    const player = "document.querySelector('#player')";
-    const hasState = label => evaluate(player + '.innerText.includes(' + JSON.stringify(label) + ')');
-    const control = action => evaluate("document.querySelector('[data-control=" + action + "]').click()");
-    await evaluate("document.querySelector('[data-listen=queue]').click()");
-    await waitFor(async () => {
-      const notice = await evaluate("document.querySelector('#notice').textContent");
-      assert.equal(notice, '', notice);
-      return hasState('正在朗读');
-    }, 'Chinese narration to start');
-    await control('toggle');
-    await waitFor(() => hasState('已暂停'), 'pause');
-    await control('toggle');
-    await waitFor(() => hasState('正在朗读'), 'resume');
-    await control('next');
-    await waitFor(() => hasState('2/2'), 'the next brief');
-    await control('stop');
-    await waitFor(() => evaluate(player + '.hidden'), 'stop');
-    // Short fixtures exercise utterance completion and automatic queue advance.
-    const queue = [
-      {title: '第一篇', paragraphs: ['第一篇。']},
-      {title: '第二篇', paragraphs: ['第二篇，朗读测试。'.repeat(6)]},
-    ];
-    await evaluate('Android.play(' + JSON.stringify(JSON.stringify(queue)) + ')');
-    await waitFor(() => hasState('第二篇'), 'automatic queue advance');
-    await waitFor(() => evaluate(player + '.hidden'), 'automatic stop at the end');
-    console.log('Verified Chinese TTS, pause/resume, manual skip and automatic queue progression.');
+  await wait('!!document.querySelector("#researchTopic")', 'reader initialization');
+  // Recreate the storage layout of a 0.2.x install, then reopen the app.
+  await evaluate("new Promise((ok,fail)=>{const r=indexedDB.deleteDatabase('open-reference-reader');r.onsuccess=()=>ok(true);r.onerror=fail})");
+  await evaluate('localStorage.setItem("ref.generated.v1",' + JSON.stringify(JSON.stringify(fixture('旧版研报'))) + ');localStorage.setItem("ref.queue",JSON.stringify(["code-gap","moe-memory"]));location.reload()');
+  await wait('document.querySelector("[data-open=report-legacy]")?.textContent.includes("旧版研报")','migrated last report');
+  await click('[data-library]'); await size(1);
+  await click('#openQueue');
+  assert.equal((await queueOrder()).length, 1);
+  await click('[data-row=code-gap] [data-queue]');
+  await wait('document.querySelector("#count").textContent==="0"', 'removed sample');
+  await generated('第一篇研报');
+  await generated('第二篇研报');
+  await click('.generated summary');
+  assert.equal(await evaluate('document.querySelector("details[open] a").href'),'https://example.org/article');
+  await click('[data-library]'); await size(3);
+  await click('#openQueue');
+  assert.deepEqual(await queueOrder(), ['第一篇研报','第二篇研报']);
+  const [top, bottom] = await evaluate('Array.from(document.querySelectorAll("[data-grip]"), b => { const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2} })');
+  await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[bottom]});
+  for (let step=1;step<=6;step++) {
+    await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:top.x,y:bottom.y+(top.y-6-bottom.y)*step/6}]});
   }
+  await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await wait('findItem(queue[0]).title==="第二篇研报"', 'committed touch drag');
   await evaluate('location.reload()');
-  await waitFor(() => evaluate("document.querySelectorAll('.queue-row').length === 2"), 'the saved listening queue');
-  console.log('Verified APK startup, topic selection, sources, native bridge and saved queue on Android 15.');
+  await wait('document.querySelectorAll("[data-row]").length===2', 'restored playlist');
+  assert.deepEqual(await queueOrder(), ['第二篇研报','第一篇研报']);
+  const firstId = await evaluate('document.querySelector("[data-row]").dataset.row');
+
+  if (process.env.TEST_CHINESE_TTS === '1') {
+    const active = title => wait('!document.querySelector("#player").hidden && document.querySelector("#player").innerText.includes("正在朗读") && document.querySelector("#player strong").textContent === ' + JSON.stringify(title), 'TTS: ' + title);
+    const idle = () => wait('document.querySelector("#player").hidden','TTS stopped');
+    await click('.queue-row [data-open]'); await click('.generated [data-listen]');
+    await active('第二篇研报');
+    await click('[data-control=toggle]');
+    await wait('document.querySelector("#player small").textContent.includes("已暂停")','paused');
+    await click('[data-control=toggle]'); await active('第二篇研报');
+    await click('[data-control=stop]'); await idle();
+    await click('#openQueue'); await click('[data-listen=queue]');
+    await active('第二篇研报'); await active('第一篇研报'); await idle();
+    console.log('Generated reports narrated with Android TTS; automatically advanced in the persisted drag order.');
+  }
+  await click('[data-library]'); await click('[data-delete="'+firstId+'"]'); await click('[data-cancel]'); await size(3);
+  if (process.env.TEST_CHINESE_TTS === '1') {
+    await click('#openQueue'); await click('[data-listen=queue]');
+    await wait('!document.querySelector("#player").hidden && document.querySelector("#player small").textContent.includes("正在朗读")','active queue');
+    await click('[data-control=toggle]');
+    await wait('document.querySelector("#player small").textContent.includes("已暂停")','paused before deletion');
+    await click('[data-library]');
+  }
+  await click('[data-delete="'+firstId+'"]'); await click('[data-confirm="'+firstId+'"]'); await size(2);
+  if (process.env.TEST_CHINESE_TTS === '1') {
+    await wait('document.querySelector("#player strong").textContent==="第一篇研报"','active queue synchronized after deletion');
+    await click('[data-control=stop]');
+  }
+  await click('#openQueue');
+  assert.deepEqual(await queueOrder(), ['第一篇研报']);
+  await evaluate('location.reload()'); await wait('document.querySelectorAll("[data-row]").length===1','persisted removal');
+  await click('#brand'); await click('[data-open=code-gap]'); await click('.detail summary');
+  assert.equal(await evaluate('document.querySelector("details[open] a").href'),'https://www.swebench.com/verified');
+  console.log('Verified migration, archive, sources, single sample, touch sorting, deletion, and persistence on Android.');
 } finally {
   ws.close();
   adb('forward', '--remove', 'tcp:' + port);

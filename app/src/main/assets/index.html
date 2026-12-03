@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="style.css" />
     <script defer src="catalog.js"></script>
     <script defer src="selection.js"></script>
+    <script defer src="library.js"></script>
     <script defer src="research.js"></script>
     <script defer src="research-ui.js"></script>
     <script defer src="app.js"></script>
@@ -19,11 +20,12 @@
     <header>
       <div class="mast">
         <button id="brand" aria-label="择题内参首页">
-          <i class="mark" aria-hidden="true"></i>择题内参</button
-        ><button id="openQueue" class="queue-link">
+          <i class="mark" aria-hidden="true"></i>择题内参</button>
+        <nav aria-label="阅读与收听"><button class="queue-link" data-library>研报库</button>
+        <button id="openQueue" class="queue-link">
           <i class="phones" aria-hidden="true"></i>待听单
           <span id="count">0</span>
-        </button>
+        </button></nav>
       </div>
     </header>
     <main id="page"></main>

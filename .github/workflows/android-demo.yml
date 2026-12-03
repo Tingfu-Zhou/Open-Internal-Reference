@@ -3,7 +3,8 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'demo/*.apk'
+      - 'app/src/main/java/tech/openreference/app/ListeningService.java'
+      - 'app/src/main/assets/library.js'
       - 'tests/android-smoke.mjs'
       - '.github/workflows/android-demo.yml'
 
@@ -19,7 +20,13 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Verify local selection rules
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build current debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug
+      - name: Verify sample narration
         run: node --test tests/selection.test.cjs
       - name: Prepare Android 15 emulator
         shell: bash
@@ -45,7 +52,7 @@ jobs:
           EOF
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x briefs
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-      - name: Test the published APK on a fresh emulator
+      - name: Test this commit’s APK on a fresh emulator
         shell: bash
         run: |
           set -euo pipefail
@@ -70,7 +77,7 @@ jobs:
           done
           test "$boot" = 1
           adb -e shell input keyevent 82
-          adb -e install --no-incremental demo/open-reference-0.1.0.apk
+          adb -e install --no-incremental app/build/outputs/apk/debug/app-debug.apk
           curl --fail --location --retry 3 --output espeak-test.apk https://github.com/espeak-ng/espeak-ng/releases/download/1.52.0/espeak-1.52.0-signed.apk
           echo "741b46abf84d843f9b0cce80136f60ffee9b9fe591601b9701aa2a9ff99c9ddf  espeak-test.apk" | sha256sum --check
           adb -e install --no-incremental espeak-test.apk

@@ -607,3 +607,17 @@ button:active {
 .coverage { font-size: 12px; color: var(--dim); margin: 8px 0 18px; }
 .generated .type { font-size: 15px; }
 .generated .source small { margin-top: 6px; }
+
+.mast nav { display: flex; align-items: center; gap: 12px; }
+.mast nav .queue-link { padding: 4px; }
+.playlist { list-style: none; padding: 0; }
+.queue-row .grip {
+  flex: none; touch-action: none; user-select: none; cursor: grab; color: var(--dim);
+  border: 1px solid var(--line); border-radius: 5px; min-width: 44px; min-height: 44px;
+}
+.queue-row .recent, .result h2 { overflow-wrap: anywhere; }
+.queue-row.dragging { background: #e9eddf; }
+.queue-row.dragging .grip { cursor: grabbing; }
+.delete-confirm { padding: 12px; margin-top: 8px; background: #f1e9df; border-radius: 5px; }
+.delete-confirm p { margin-bottom: 8px; }
+.danger { background: var(--red); }

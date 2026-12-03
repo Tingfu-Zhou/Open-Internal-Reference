@@ -2,7 +2,7 @@
 
 const researchScreen = (() => {
   const fields = { topic: "", key: "", custom: false, base: "", model: "", modelKey: "", effort: null };
-  let busy = false, status = "", error = "", report = null;
+  let busy = false, status = "", error = "";
   let serial = Math.floor(Math.random() * 1000000000);
   const pending = new Map();
 
@@ -26,11 +26,8 @@ const researchScreen = (() => {
     });
   }
 
-  function lastReport() {
-    return report || read("generated.v1", null);
-  }
   function homeView() {
-    const saved = lastReport();
+    const saved = reports[0];
     return '<section class="intro"><h1>你想弄清楚<br>什么问题<span>？</span></h1>' +
       '<p>输入一个主题，检索近期公开资料，生成一篇可逐段核对来源的短研报。</p></section>' +
       '<form id="researchForm" autocomplete="off"><fieldset id="researchFields">' +
@@ -48,8 +45,8 @@ const researchScreen = (() => {
       '<p class="muted">主题与检索材料会发给该模型。网页检索仍使用上面的 DeepSeek Key。</p></div>' +
       '</details><button class="primary generate" type="submit">生成研报 →</button></fieldset></form>' +
       '<p id="researchStatus" class="muted" role="status" aria-live="polite"></p><p id="researchError" class="error" role="alert"></p>' +
-      (saved ? '<h2 class="section-title">上次生成</h2><button class="recent" data-report>' + esc(saved.title) + '　→</button>' : '') +
-      '<button class="textBtn sample-link" data-samples>浏览离线样刊 →</button>';
+      (saved ? '<h2 class="section-title">上次生成</h2><button class="recent" data-open="' + saved.id + '">' + esc(saved.title) + '　→</button>' : '') +
+      '<button class="textBtn sample-link" data-open="' + sample.id + '">阅读离线样刊 →</button>';
   }
 
   function updateStatus() {
@@ -114,10 +111,10 @@ const researchScreen = (() => {
         const result = await Research.generate(fields.topic, config, post, message => {
           status = message; updateStatus();
         });
-        report = result;
-        try { save("generated.v1", result); } catch (_) { note("本次研报可阅读，设备未能保存副本。"); }
+        const id = await saveGenerated(result);
         status = "";
-        if (here().screen === "home") show({ screen: "generated" });
+        if (here().screen === "home") show({ screen: "generated", id });
+        else if (here().screen === "library") render();
       } catch (e) {
         error = e.message;
         status = "";
@@ -130,9 +127,8 @@ const researchScreen = (() => {
     updateStatus();
   }
 
-  function article() {
-    const r = lastReport();
-    if (!r) return back("返回首页") + '<p>尚无已生成的研报。</p>';
+  function article(r) {
+    const previous = (trail[trail.length - 2] || {}).screen;
     const cited = new Map(r.sources.map(s => [s.id, s]));
     const dates = r.sources.map(s => s.date).sort();
     const passages = r.sections.map(p => {
@@ -146,9 +142,9 @@ const researchScreen = (() => {
         esc(p.label) + '</h2><p>' + esc(p.text) + '</p><details><summary>查看依据 · ' + p.refs.length +
         ' 条</summary>' + refs + '</details></section>';
     }).join("");
-    return back("返回首页") + '<article class="detail generated"><div class="label">专题研报 · ' +
+    return back(previous === "library" ? "研报库" : previous === "queue" ? "待听单" : "返回首页") + '<article class="detail generated"><div class="label">专题研报 · ' +
       esc(r.today) + '</div><h1>' + esc(r.title) + '</h1><p class="why">' + esc(r.topic) + (Research.efforts.includes(r.effort) ? ' · 推理 ' + esc(r.effort) : '') + ' · 正文 ' + r.chars +
-      ' 字 · 预计收听 ' + Math.max(1, Math.round(r.chars / 200)) + ' 分钟</p>' +
+      ' 字 · 预计收听 ' + Math.max(1, Math.round(r.chars / 200)) + ' 分钟</p>' + listenActions(r.id) +
       '<p class="coverage">引用 ' + r.sources.length + ' 篇资料，发布于 ' + esc(dates[0]) + ' 至 ' + esc(dates[dates.length-1]) +
       (r.windowDays > 90 ? '。近 90 天资料不足，已扩大至近一年检索。' : '。') + '</p>' + passages + '</article>';
   }

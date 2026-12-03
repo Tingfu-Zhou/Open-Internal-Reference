@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
         switch (name) {
             case "index.html": return "text/html";
             case "style.css": return "text/css";
-            case "catalog.js": case "selection.js": case "research.js": case "research-ui.js": case "app.js": return "text/javascript";
+            case "catalog.js": case "selection.js": case "library.js": case "research.js": case "research-ui.js": case "app.js": return "text/javascript";
             default: return null;
         }
     }
@@ -105,13 +105,15 @@ public final class MainActivity extends Activity {
                         + (error != null) + "," + value + ")", null);
             }));
         }
-        @JavascriptInterface public void play(String items) {
+        @JavascriptInterface public void play(String items) { startListening(items, false); }
+        @JavascriptInterface public void playQueue(String items) { startListening(items, true); }
+        private void startListening(String items, boolean playlist) {
             runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                Intent intent = new Intent(MainActivity.this, ListeningService.class)
-                        .setAction(ListeningService.PLAY).putExtra("items", items);
-                startForegroundService(intent);
+                if (!isFinishing() && !isDestroyed()) ListeningService.play(MainActivity.this, items, playlist);
             });
+        }
+        @JavascriptInterface public void queueChanged(String items, String deletedId) {
+            runOnUiThread(() -> ListeningService.queueChanged(items, deletedId));
         }
         @JavascriptInterface public void control(String action) {
             runOnUiThread(() -> ListeningService.control(action));

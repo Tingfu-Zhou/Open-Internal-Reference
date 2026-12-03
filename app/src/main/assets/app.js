@@ -1,8 +1,6 @@
 "use strict";
 const page = document.getElementById("page");
 const player = document.getElementById("player");
-const byId = new Map(catalog.briefs.map((b) => [b.id, b]));
-const topicName = (id) => catalog.topics.find((t) => t.id === id).name;
 const esc = (value) =>
   String(value).replace(
     /[&<>"']/g,
@@ -21,12 +19,30 @@ const read = (key, fallback) => {
 };
 const save = (key, value) =>
   localStorage.setItem("ref." + key, JSON.stringify(value));
-let queue = read("queue", []);
-queue = Array.isArray(queue)
-  ? [...new Set(queue.filter((id) => byId.has(id)))]
-  : [];
-let last = read("last", "");
-let draft = read("interest", "");
+let library;
+let reports = [];
+let queue = [];
+let unsaved = new Map();
+let confirmingDelete = null;
+const findReport = id => reports.find(r => r.id === id) || unsaved.get(id);
+const findItem = id => id === sample.id ? sample : findReport(id);
+async function refreshLibrary() {
+  const state = await library.snapshot();
+  reports = state.reports;
+  queue = state.queue;
+}
+async function saveGenerated(result) {
+  const id = "report-" + Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, "0")).join("");
+  const report = { ...result, id, savedAt: Date.now() };
+  try {
+    await library.add(report);
+    await refreshLibrary();
+  } catch (_) {
+    unsaved.set(id, report);
+    note("设备未能保存研报，你仍可在本次打开期间阅读并重试保存。");
+  }
+  return id;
+}
 let trail;
 try {
   trail = JSON.parse(sessionStorage.getItem("trail"));
@@ -34,19 +50,6 @@ try {
 if (!Array.isArray(trail) || !trail.length) trail = [{ screen: "home" }];
 let noticeTimer;
 const here = () => trail[trail.length - 1];
-const chips = () =>
-  '<div class="chips">' +
-  catalog.topics
-    .map(
-      (t) =>
-        '<button class="chip" data-topic="' +
-        t.id +
-        '">' +
-        t.name +
-        "</button>",
-    )
-    .join("") +
-  "</div>";
 const back = (label) =>
   '<div class="backline"><button class="back" data-back>← ' +
   label +
@@ -63,12 +66,14 @@ function remember() {
   sessionStorage.setItem("trail", JSON.stringify(trail));
 }
 function show(route) {
+  confirmingDelete = null;
   here().scroll = window.scrollY;
   trail.push(route);
   remember();
   render();
 }
 function goBack() {
+  confirmingDelete = null;
   if (trail.length <= 1) return false;
   trail.pop();
   remember();
@@ -88,66 +93,10 @@ function queueButton(id) {
     "</button>"
   );
 }
-function renderSamples() {
-  const feature = byId.get("code-gap");
-  return (
-    back("返回首页") + '<section class="intro"><div class="label">离线样刊</div><h1>你想认真了解<br>哪个方向<span>？</span></h1><p>写下一个兴趣，从三个具体问题里选一篇内参。</p></section>' +
-    '<form class="search" id="search"><input id="interest" aria-label="兴趣方向" maxlength="100" placeholder="例如：开源 AI 的本地部署" enterkeyhint="search" value="' +
-    esc(draft) +
-    '"><button>发现问题 →</button></form><div id="error" role="alert"></div>' +
-    chips() +
-    '<h2 class="section-title">编辑选读</h2><button class="feature" data-open="' +
-    feature.id +
-    '"><span class="kicker">开源 AI · 工程评测</span><h2>' +
-    feature.title +
-    '</h2><span class="read">阅读简报 ↗</span><i class="print" aria-hidden="true"></i></button>' +
-    (byId.has(last)
-      ? '<h2 class="section-title">上次读到</h2><button class="recent" data-open="' +
-        last +
-        '">' +
-        byId.get(last).title +
-        "　→</button>"
-      : "")
-  );
-}
-function renderResults(query) {
-  const found = recommend(query);
-  const head =
-    back("修改兴趣") +
-    '<div class="label">兴趣选题</div><h1 class="heading topic-query">' +
-    esc(query) +
-    "</h1>";
-  if (!found.length)
-    return (
-      head +
-      '<div class="empty"><strong>这个方向还没有收录简报</strong><p class="muted">首版可以从以下三个方向开始。</p></div>' +
-      chips()
-    );
-  return (
-    head +
-    '<p class="muted">3 个候选问题，按与你输入的相关度排列</p><div class="results">' +
-    found
-      .map(
-        (b) =>
-          '<article class="result"><button class="open" data-open="' +
-          b.id +
-          '"><span class="kicker">' +
-          topicName(b.topic) +
-          " · " +
-          b.focus +
-          "</span><h2>" +
-          b.title +
-          "</h2><p>" +
-          b.why +
-          '</p></button><div class="actions"><button class="textBtn" data-open="' +
-          b.id +
-          '">阅读简报 →</button>' +
-          queueButton(b.id) +
-          "</div></article>",
-      )
-      .join("") +
-    "</div>"
-  );
+function listenActions(id) {
+  return '<div class="actions"><button class="primary" data-listen="' + id +
+    '">▷ 朗读本篇</button>' + (unsaved.has(id) ? '<button class="outline" data-save="' + id +
+    '">重试保存</button>' : queueButton(id)) + '</div>';
 }
 function evidence(refs) {
   return (
@@ -156,7 +105,7 @@ function evidence(refs) {
     " 条</summary>" +
     refs
       .map((ref) => {
-        const s = catalog.sources[ref];
+        const s = sampleSources[ref];
         return (
           '<div class="source"><strong>' +
           esc(s.title) +
@@ -196,26 +145,14 @@ function evidence(refs) {
 function renderBrief(b) {
   const prev = (trail[trail.length - 2] || {}).screen;
   return (
-    back(
-      prev === "queue"
-        ? "待听单"
-        : prev === "results"
-          ? "候选问题"
-          : "兴趣选题",
-    ) +
-    '<article class="detail"><div class="label">' +
-    topicName(b.topic) +
-    " · " +
+    back(prev === "queue" ? "待听单" : "返回首页") +
+    '<article class="detail"><div class="label">离线样刊 · ' +
     b.focus +
     "</div><h1>" +
     b.title +
     '</h1><p class="why">' +
     b.why +
-    '</p><div class="actions"><button class="primary" data-listen="' +
-    b.id +
-    '">▷ 朗读本篇</button>' +
-    queueButton(b.id) +
-    "</div>" +
+    '</p>' + listenActions(b.id) +
     '<section class="answer"><span class="kicker">简短回答</span><p>' +
     b.answer +
     '</p></section><h2 class="section-title">判断从何而来</h2>' +
@@ -238,116 +175,167 @@ function renderBrief(b) {
     "</p></section></article>"
   );
 }
+function libraryRow(r) {
+  const id = r.id;
+  return '<article class="result"><button class="open" data-open="' + id + '"><span class="kicker">' +
+    esc(r.today) + ' · ' + r.chars + ' 字</span><h2>' + esc(r.title) + '</h2></button><div class="actions">' +
+    (unsaved.has(id) ? '<button class="outline" data-save="' + id + '">重试保存</button>' : queueButton(id)) +
+    '<button class="textBtn" data-delete="' + id + '">删除</button></div>' +
+    (confirmingDelete === id ? '<div class="delete-confirm" role="group" aria-label="确认删除">' +
+      '<p>从研报库和待听单删除这篇研报？</p><button class="outline" data-cancel>取消</button> ' +
+      '<button class="primary danger" data-confirm="' + id + '">确认删除</button></div>' : '') + '</article>';
+}
+function renderLibrary() {
+  const entries = [...unsaved.values(), ...reports.filter(r => !unsaved.has(r.id))];
+  return back("返回") + '<h1 class="heading">研报库</h1>' + (entries.length
+    ? '<p class="muted">共 ' + entries.length + ' 篇</p><div class="results">' + entries.map(libraryRow).join("") + '</div>'
+    : '<div class="empty"><strong>还没有研报</strong><p class="muted">生成后的研报会保存在这里。</p></div><button class="primary" data-home>去生成研报 →</button>');
+}
 function renderQueue() {
-  return (
-    back("返回") +
-    '<div class="label">连续收听</div><h1 class="heading">我的待听单</h1>' +
-    (!queue.length
-      ? '<div class="empty"><strong>待听单还是空的</strong><p class="muted">在候选问题或简报里点「加入待听」，出发前就能排好顺序。</p></div><button class="primary" data-samples>去选题 →</button>'
-      : '<p class="muted">共 ' +
-        queue.length +
-        ' 篇，按加入顺序播放。</p><div class="actions queue-list"><button class="primary" data-listen="queue">▷ 连续收听</button></div><div class="queue-list">' +
-        queue
-          .map(
-            (id) =>
-              '<div class="queue-row"><button class="recent" data-open="' +
-              id +
-              '">' +
-              byId.get(id).title +
-              '</button><button class="textBtn" data-queue="' +
-              id +
-              '">移除</button></div>',
-          )
-          .join("") +
-        "</div>")
-  );
+  return back("返回") + '<h1 class="heading">待听单</h1>' + (!queue.length
+    ? '<div class="empty"><strong>待听单还是空的</strong><p class="muted">在研报库或正文中点「加入待听」。</p></div><button class="primary" data-library>打开研报库 →</button>'
+    : '<p class="muted">共 ' + queue.length + ' 篇 · 拖动左侧手柄排序</p>' +
+      '<div class="actions queue-list"><button class="primary" data-listen="queue">▷ 连续收听</button></div>' +
+      '<ol class="queue-list playlist">' + queue.map(id => {
+        const title = esc(findItem(id).title);
+        return '<li class="queue-row" data-row="' + id + '"><button class="grip" data-grip="' + id +
+          '" aria-label="拖动排序：' + title + '，也可使用上下方向键">☰</button>' +
+          '<button class="recent" data-open="' + id + '">' + title + '</button>' +
+          '<button class="textBtn" data-queue="' + id + '">移除</button></li>';
+      }).join("") + '</ol>');
 }
 function render() {
   const route = here();
-  if (route.screen === "results") page.innerHTML = renderResults(route.query);
-  else if (route.screen === "brief" && byId.has(route.id))
-    page.innerHTML = renderBrief(byId.get(route.id));
+  if (route.screen === "library") page.innerHTML = renderLibrary();
   else if (route.screen === "queue") page.innerHTML = renderQueue();
-  else if (route.screen === "samples") page.innerHTML = renderSamples();
-  else if (route.screen === "generated") page.innerHTML = researchScreen.article();
-  else {
+  else if (route.screen === "samples" || route.screen === "results" || (route.screen === "brief" && route.id === sample.id))
+    page.innerHTML = renderBrief(sample);
+  else if (route.screen === "generated") {
+    const r = route.id ? findReport(route.id) : reports[0];
+    page.innerHTML = r ? researchScreen.article(r) : back("返回") + '<p>这篇研报已不在研报库中。</p>';
+  } else {
     page.innerHTML = researchScreen.homeView();
     researchScreen.mountHome();
   }
-  document.getElementById("openQueue").hidden = ["home", "generated"].includes(route.screen);
   document.getElementById("count").textContent = queue.length;
   window.scrollTo(0, route.scroll || 0);
 }
-function submitQuery(raw) {
-  const query = raw.trim().slice(0, 100);
-  if (!query) {
-    document.getElementById("error").innerHTML =
-      '<p class="error">先写下一个你关心的方向。</p>';
-    document.getElementById("interest").focus();
-    return;
-  }
-  draft = query;
-  save("interest", draft);
-  if (document.activeElement) document.activeElement.blur();
-  if (here().screen === "results") {
-    trail.pop();
-  }
-  show({ screen: "results", query });
-}
 function home() {
+  confirmingDelete = null;
   trail = [{ screen: "home" }];
   remember();
   render();
 }
-page.addEventListener("input", (e) => {
-  if (e.target.id === "interest") draft = e.target.value;
-});
-page.addEventListener("submit", (e) => {
-  if (e.target.id === "search") {
-    e.preventDefault();
-    submitQuery(document.getElementById("interest").value);
-  }
-});
-document.addEventListener("click", (e) => {
+function audioItems(ids) {
+  return ids.map(id => {
+    const item = findItem(id);
+    return { id, title: item.title, paragraphs: spokenParagraphs(item) };
+  });
+}
+async function editShelf(action, deletedId = "") {
+  try {
+    await action();
+    await refreshLibrary();
+    if (window.Android) window.Android.queueChanged(JSON.stringify(audioItems(queue)), deletedId);
+    here().scroll = window.scrollY;
+    render();
+  } catch (_) { note("未能更新本机存储，请重试。"); render(); }
+}
+
+document.addEventListener("click", async e => {
   const button = e.target.closest("button");
   if (!button) return;
   const data = button.dataset;
   if (button.id === "brand" || "home" in data) home();
-  else if ("samples" in data) show({ screen: "samples" });
-  else if ("report" in data) show({ screen: "generated" });
-  else if (button.id === "openQueue" && here().screen !== "queue")
-    show({ screen: "queue" });
-  else if ("back" in data) goBack();
-  else if (data.topic) submitQuery(topicName(data.topic));
-  else if (data.open) {
-    last = data.open;
-    save("last", last);
-    show({ screen: "brief", id: last });
-  } else if (data.queue) {
-    const id = data.queue;
-    queue = queue.includes(id)
-      ? queue.filter((item) => item !== id)
-      : [...queue, id];
-    save("queue", queue);
-    document.getElementById("count").textContent = queue.length;
-    if (here().screen === "queue") {
-      here().scroll = window.scrollY;
-      render();
-    } else button.outerHTML = queueButton(id);
+  else if ("library" in data) {
+    if (here().screen !== "library") show({ screen: "library" });
+  } else if (button.id === "openQueue") {
+    if (here().screen !== "queue") show({ screen: "queue" });
+  } else if ("back" in data) goBack();
+  else if (data.open === sample.id) show({ screen: "brief", id: sample.id });
+  else if (data.open && findReport(data.open)) show({ screen: "generated", id: data.open });
+  else if (data.queue) await editShelf(() => library.toggle(data.queue));
+  else if (data.delete || "cancel" in data) {
+    confirmingDelete = data.delete || null;
+    here().scroll = window.scrollY;
+    render();
+  } else if (data.confirm && confirmingDelete === data.confirm) {
+    const id = data.confirm;
+    confirmingDelete = null;
+    await editShelf(async () => { await library.remove(id); unsaved.delete(id); }, id);
+  } else if (data.save && unsaved.has(data.save)) {
+    const id = data.save;
+    await editShelf(async () => {
+      // A previous save may have committed even if the following read failed.
+      await refreshLibrary();
+      if (!reports.some(r => r.id === id)) await library.add(unsaved.get(id));
+      unsaved.delete(id);
+    });
   } else if (data.listen) {
-    if (!window.Android) {
-      note("请在 Android App 中使用系统朗读。");
-      return;
-    }
-    const ids = data.listen === "queue" ? queue : [data.listen];
-    const items = ids.map((id) => ({
-      title: byId.get(id).title,
-      paragraphs: spokenParagraphs(byId.get(id)),
-    }));
-    window.Android.play(JSON.stringify(items));
-  } else if (data.control && window.Android)
-    window.Android.control(data.control);
+    if (!window.Android) return note("请在 Android App 中使用系统朗读。");
+    if (data.listen === "queue") window.Android.playQueue(JSON.stringify(audioItems(queue)));
+    else window.Android.play(JSON.stringify(audioItems([data.listen])));
+  } else if (data.control && window.Android) window.Android.control(data.control);
 });
+
+// Pointer events handle touch, pen and mouse. Moving the preview never writes storage.
+function beginDrag(event) {
+  const handle = event.target.closest("[data-grip]");
+  if (!handle || !event.isPrimary || event.button !== 0) return;
+  const row = handle.closest("[data-row]"), list = row.parentNode;
+  const pointer = event.pointerId;
+  let y = event.clientY, frame = 0;
+  list.setPointerCapture(pointer);
+  row.classList.add("dragging");
+  function preview() {
+    const siblings = Array.from(list.children).filter(node => node !== row);
+    const before = siblings.find(node => {
+      const rect = node.getBoundingClientRect();
+      return y < rect.top + rect.height / 2;
+    });
+    if (row.nextElementSibling !== (before || null)) list.insertBefore(row, before || null);
+  }
+  function scroll() {
+    if (!list.isConnected) { cleanup(); return; }
+    const bottom = (player.hidden ? window.innerHeight : player.getBoundingClientRect().top) - 54;
+    const dy = y < 54 ? -12 : y > bottom ? 12 : 0;
+    if (dy) { window.scrollBy(0, dy); preview(); }
+    frame = requestAnimationFrame(scroll);
+  }
+  function move(e) {
+    if (e.pointerId === pointer) { y = e.clientY; preview(); }
+  }
+  function cleanup() {
+    cancelAnimationFrame(frame);
+    list.removeEventListener("pointermove", move);
+    for (const type of ["pointerup","pointercancel","lostpointercapture"]) list.removeEventListener(type, finish);
+    if (list.hasPointerCapture(pointer)) list.releasePointerCapture(pointer);
+    row.classList.remove("dragging");
+  }
+  function finish(e) {
+    if (e.pointerId !== pointer) return;
+    cleanup();
+    if (e.type !== "pointerup") { here().scroll = window.scrollY; render(); return; }
+    const target = row.nextElementSibling || row.previousElementSibling;
+    if (target) editShelf(() => library.move(handle.dataset.grip, target.dataset.row, !row.nextElementSibling));
+  }
+  list.addEventListener("pointermove", move);
+  for (const type of ["pointerup","pointercancel","lostpointercapture"]) list.addEventListener(type, finish);
+  frame = requestAnimationFrame(scroll);
+}
+page.addEventListener("pointerdown", beginDrag);
+page.addEventListener("keydown", async e => {
+  const id = e.target.dataset.grip;
+  if (!id || !["ArrowUp","ArrowDown"].includes(e.key)) return;
+  e.preventDefault();
+  const down = e.key === "ArrowDown", target = queue[queue.indexOf(id) + (down ? 1 : -1)];
+  if (target) {
+    await editShelf(() => library.move(id, target, down));
+    const handle = page.querySelector('[data-grip="' + id + '"]');
+    if (handle) handle.focus();
+  }
+});
+
 window.onPlayback = (status) => {
   const active = ["playing", "paused", "loading"].includes(status.state);
   player.hidden = !active;
@@ -377,5 +365,17 @@ window.onPlayback = (status) => {
       : "") +
     '<button data-control="stop">停止</button></div>';
 };
-render();
-if (window.Android) window.Android.refresh();
+async function startReader() {
+  try {
+    library = await Library.open(read("generated.v1", null), read("queue", []), sample.id);
+    await refreshLibrary();
+    // Only remove the old copy after the database transaction has committed.
+    localStorage.removeItem("ref.generated.v1");
+    localStorage.removeItem("ref.queue");
+  } catch (_) {
+    note("无法打开本机研报库，请检查可用空间后重新打开应用。");
+  }
+  render();
+  if (window.Android) window.Android.refresh();
+}
+startReader();

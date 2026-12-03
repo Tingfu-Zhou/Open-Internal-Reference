@@ -25,7 +25,9 @@ import android.speech.tts.UtteranceProgressListener;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 
 public final class ListeningService extends Service {
     static final String PLAY = "play";
@@ -44,6 +46,11 @@ public final class ListeningService extends Service {
     private MediaSession session;
     private boolean ready;
     private boolean voiceFailed;
+    // Same-process handoff: a long playlist must not travel in an Intent extra.
+    private static JSONArray pendingItems;
+    private static boolean pendingPlaylist;
+    private static long playRequest;
+    private boolean playlist;
     private JSONArray items = new JSONArray();
     private int index, paragraph;
     private long generation;
@@ -51,6 +58,58 @@ public final class ListeningService extends Service {
     private final BroadcastReceiver unplug = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { pause(); }
     };
+
+    static void play(Context context, String json, boolean fromQueue) {
+        try { pendingItems = new JSONArray(json); }
+        catch (JSONException e) { pendingItems = new JSONArray(); }
+        pendingPlaylist = fromQueue;
+        context.startForegroundService(new Intent(context, ListeningService.class)
+                .setAction(PLAY).putExtra("request", ++playRequest));
+    }
+
+    private static String itemId(JSONArray entries, int position) {
+        JSONObject item = entries.optJSONObject(position);
+        return item == null ? "" : item.optString("id", "");
+    }
+    static void queueChanged(String json, String deletedId) {
+        JSONArray revised;
+        try { revised = new JSONArray(json); } catch (JSONException e) { return; }
+        if (pendingItems != null) {
+            if (pendingPlaylist) pendingItems = revised;
+            else if (!deletedId.isEmpty() && deletedId.equals(itemId(pendingItems, 0))) pendingItems = new JSONArray();
+        }
+        if (instance == null || "idle".equals(instance.state)) return;
+        if (instance.playlist) instance.reviseQueue(revised);
+        else if (!deletedId.isEmpty() && deletedId.equals(itemId(instance.items, instance.index))) instance.finish("");
+    }
+
+    private void reviseQueue(JSONArray revised) {
+        Set<String> completed = new HashSet<>();
+        for (int i = 0; i < index; i++) completed.add(itemId(items, i));
+        String current = itemId(items, index);
+        JSONArray next = new JSONArray();
+        JSONObject playing = null;
+        for (int i = 0; i < revised.length(); i++) {
+            String id = itemId(revised, i);
+            if (completed.contains(id)) next.put(revised.optJSONObject(i));
+            else if (current.equals(id)) playing = revised.optJSONObject(i);
+        }
+        index = next.length();
+        if (playing != null) next.put(playing);
+        for (int i = 0; i < revised.length(); i++) {
+            String id = itemId(revised, i);
+            if (!id.equals(current) && !completed.contains(id)) next.put(revised.optJSONObject(i));
+        }
+        items = next;
+        if (index >= items.length()) { finish(""); return; }
+        if (playing == null) {
+            paragraph = 0;
+            // Keep the initialization timeout valid while the TTS engine is loading.
+            if (ready) invalidateSpeech();
+            if ("playing".equals(state)) { speakParagraph(); return; }
+        }
+        publish("");
+    }
 
     static String snapshot() { return published; }
     static void control(String action) {
@@ -107,18 +166,19 @@ public final class ListeningService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null) { finish(""); return START_NOT_STICKY; }
         if (PLAY.equals(intent.getAction())) {
+            if (intent.getLongExtra("request", -1) != playRequest && pendingItems != null)
+                return START_NOT_STICKY;
             invalidateSpeech();
             index = paragraph = 0;
             state = "loading";
-            try {
-                items = new JSONArray(intent.getStringExtra("items"));
-                if (items.length() == 0) throw new JSONException("Empty queue");
-            } catch (JSONException | NullPointerException e) {
-                startForeground(NOTIFICATION_ID, notification());
+            items = pendingItems == null ? new JSONArray() : pendingItems;
+            playlist = pendingPlaylist;
+            pendingItems = null;
+            startForeground(NOTIFICATION_ID, notification());
+            if (items.length() == 0) {
                 finish("待听单为空，请重新选择。");
                 return START_NOT_STICKY;
             }
-            startForeground(NOTIFICATION_ID, notification());
             publish("");
             if (ready) startSpeech();
             else if (voiceFailed) finishVoiceError();
@@ -141,7 +201,7 @@ public final class ListeningService extends Service {
                 break;
             case "next":
                 if (index + 1 >= items.length()) { finish(""); break; }
-                invalidateSpeech();
+                if (ready) invalidateSpeech();
                 index++;
                 paragraph = 0;
                 if ("playing".equals(state)) speakParagraph();
