@@ -12,6 +12,7 @@
 
 - **研究流程**：首轮检索后，模型对照摘录评估能否作答。若存在影响判断的证据缺口，每轮发起一次定向查询，最多两轮。证据充足、查询重复或没有新增来源时提前写稿。四段听稿保留逐段原文依据，未解决的缺口会交给写作模型在末段说明。
 - **已验证**：17 项自动化测试通过。GitHub Actions 成功构建 debug APK，APK v2 签名验证通过，并逐字节核对了包内的研究脚本与构建源码。[构建记录](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47130331843)
+- **Android 15 模拟器**：同版源码构建的 APK 已通过安装与启动测试。使用测试研报验证了归档、展开来源、待听单拖动排序、中文 TTS 播放和自动切到下一篇。[模拟器测试记录](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47130961534)
 - **待验证**：真实 DeepSeek API 调用的等待时间、单篇费用和补查效果，以及用户手机上的安装、联网生成与朗读体验。自动化研究测试使用模拟接口。
 - **下载校验**：APK 大小为 50,686 字节，SHA-256 为 `c30f532b7f170b72c41a309594ece1de1fc3dc4c2ca6a7ac715cf9b5bde9f725`。
 
