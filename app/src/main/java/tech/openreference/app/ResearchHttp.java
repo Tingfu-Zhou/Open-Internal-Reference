@@ -40,7 +40,8 @@ final class ResearchHttp implements AutoCloseable {
                 }
                 connection.setInstanceFollowRedirects(false);
                 connection.setConnectTimeout(15000);
-                connection.setReadTimeout(90000);
+                boolean chat = uri.getPath().endsWith("/chat/completions");
+                connection.setReadTimeout(chat ? 600_000 : 90_000);
                 connection.setUseCaches(false);
                 connection.setRequestMethod("POST");
                 connection.setDoOutput(true);
@@ -57,12 +58,13 @@ final class ResearchHttp implements AutoCloseable {
                 try (InputStream input = connection.getInputStream()) {
                     String data = read(input);
                     if (uri.getPath().equals("/v1/tools/search")) data = compactResults(data);
+                    if (chat) data = compactCompletion(data);
                     reply.send(id, data, null);
                 }
             } catch (SocketTimeoutException e) {
                 reply.send(id, null, "连接超时，请稍后重试。");
             } catch (JSONException e) {
-                reply.send(id, null, "检索服务未返回有效数据。");
+                reply.send(id, null, "接口返回的数据格式异常。");
             } catch (IOException | IllegalArgumentException e) {
                 reply.send(id, null, "请求未完成，请检查网络和 API 地址后重试。");
             } finally {
@@ -91,6 +93,17 @@ final class ResearchHttp implements AutoCloseable {
             out.write(buffer, 0, count);
         }
         return out.toString("UTF-8");
+    }
+
+    // Send only the final answer and completion status across the WebView bridge.
+    private static String compactCompletion(String json) throws JSONException {
+        JSONArray choices = new JSONObject(json).getJSONArray("choices");
+        JSONObject choice = choices.optJSONObject(0);
+        if (choice != null) {
+            JSONObject message = choice.optJSONObject("message");
+            if (message != null) message.remove("reasoning_content");
+        }
+        return new JSONObject().put("choices", choices).toString();
     }
 
     private static String compactResults(String json) throws JSONException {

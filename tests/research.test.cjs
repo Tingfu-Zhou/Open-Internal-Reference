@@ -11,17 +11,21 @@ const a = { url: "https://alpha.example/a", title: "交付调查", site_name: "�
 const b = { url: "https://beta.example/b", title: "网络测试", date: "2026-11-18T00:00:00Z", summary: lineB.repeat(3) };
 const text = "设备到货后还要调通网络，才能用于训练。公开的数据覆盖了部分项目，可作为讨论这些项目的起点。判断限制来自哪里，需要把采购、交付和实际利用的时间分开，并持续观察后续披露。";
 function draft() {
-  const part = (id, quote) => ({ text, refs: [{ id, quote }] });
-  return { title: "设备交付后，算力能否用起来？", lead: part(1, lineA), situation: part(1, lineA), issue: part(2, lineB), watch: part(2, lineB) };
+  const part = id => ({ text, refs: ["S" + id + ".1"] });
+  return { title: "设备交付后，算力能否用起来？", lead: part(1), situation: part(1), issue: part(2), watch: part(2) };
 }
-function setup({ search = () => [a,b], plan = { queries: ["算力 实测"] }, write = () => draft(), settings = config } = {}) {
+function writerCalls(calls) {
+  return calls.filter(c => c.url.endsWith("/chat/completions") && JSON.parse(c.body.messages[1].content).sources);
+}
+function setup({ search = () => [a,b], plan = { queries: ["算力 实测"] }, write = () => draft(), finish = () => "stop", settings = config } = {}) {
   const calls = [], steps = [];
   let writes = 0;
   async function post(url, key, body) {
     calls.push({ url, key, body });
     if (url.endsWith("/tools/search")) return { results: await search(body) };
-    const output = body.max_tokens === 350 ? plan : write(++writes);
-    return { choices: [{ message: { content: typeof output === "string" ? output : JSON.stringify(output) } }] };
+    const input = JSON.parse(body.messages[1].content);
+    const output = input.sources ? write(++writes, input) : plan;
+    return { choices: [{ finish_reason: input.sources ? finish(writes) : "stop", message: { content: typeof output === "string" ? output : JSON.stringify(output) } }] };
   }
   return { calls, steps, run: () => Research.generate(topic, settings, post, s => steps.push(s), now) };
 }
@@ -38,7 +42,13 @@ test("normal path uses recent live search and returns original links, dates, ver
   assert.equal(searches.length, 2);
   assert.ok(searches.every(c => c.body.query.endsWith("after:2026-09-03") && c.body.need_content && c.key === config.searchKey));
   assert.ok(f.calls[0].url.endsWith("/chat/completions"));
-  assert.equal(f.calls[0].body.thinking.type, "disabled");
+  assert.equal(f.calls[0].body.thinking.type, "enabled");
+  assert.equal(r.effort, "max");
+  assert.equal(r.sections[0].refs[0].quote, a.content);
+  assert.equal(r.sections[2].refs[0].quote, b.summary);
+  const provided = JSON.parse(writerCalls(f.calls)[0].body.messages[1].content).sources;
+  assert.equal(provided[0].excerpts[0].text, a.content);
+  assert.equal(provided[0].excerpts[0].id, "S1.1");
   assert.equal(r.sources[0].date, "2026-11-05");
   assert.ok(!JSON.stringify(r).includes("fixture"));
 });
@@ -53,14 +63,14 @@ test("sparse recent results widen once, label the date range, and retain the ori
 test("insufficient dated evidence never calls the report writer", async () => {
   const f = setup({ search: () => [a, { ...b, date: "2020-01-01" }, { ...b, date: null }] });
   await assert.rejects(f.run(), /资料不足/);
-  assert.ok(!f.calls.some(c => c.body.max_tokens === 3200));
+  assert.equal(writerCalls(f.calls).length, 0);
 });
 
-test("out-of-set citations and invented quotes are rejected, with one bounded rewrite", async () => {
-  for (const badRef of [{ id: 52, quote: lineA }, { id: 1, quote: "这段引文没有出现在网页材料中" }]) {
+test("unknown excerpt IDs and model-supplied quote objects fail with the name of the affected section", async () => {
+  for (const badRef of ["S52.1", "S1.999", { id: 1, quote: "模型抄写的内容" }]) {
     const f = setup({ write: () => { const r = draft(); r.lead.refs = [badRef]; return r; } });
-    await assert.rejects(f.run(), /未通过/);
-    assert.equal(f.calls.filter(c => c.body.max_tokens === 3200).length, 2);
+    await assert.rejects(f.run(), /修订后.*核心判断.*摘录编号/);
+    assert.equal(writerCalls(f.calls).length, 2);
   }
 });
 
@@ -81,6 +91,7 @@ test("custom writing provider gets its own key and DeepSeek gets only the search
       assert.equal(c.key, config.modelKey);
       assert.equal(c.body.model, "test");
       assert.ok(!("thinking" in c.body));
+      assert.ok(!("reasoning_effort" in c.body));
     } else {
       assert.equal(c.url, Research.api + "/v1/tools/search");
       assert.equal(c.key, config.searchKey);
@@ -93,5 +104,69 @@ test("custom writing provider gets its own key and DeepSeek gets only the search
 test("transport errors surface immediately without composing an offline substitute", async () => {
   const f = setup({ search: () => { throw new Error("API Key 无效"); } });
   await assert.rejects(f.run(), /API Key/);
-  assert.ok(!f.calls.some(c => c.body.max_tokens === 3200));
+  assert.equal(writerCalls(f.calls).length, 0);
+});
+
+test("each supported level applies to DeepSeek planning, drafting and repair; the default is max", async () => {
+  for (const requested of [undefined, "low", "high", "max", "off"]) {
+    const expected = ["low","high","max"].includes(requested) ? requested : "max";
+    const f = setup({ settings: { ...config, effort: requested }, write: i => i === 1 ? {} : draft() });
+    assert.equal((await f.run()).effort, expected);
+    const chats = f.calls.filter(c => c.url.endsWith("/chat/completions"));
+    assert.equal(chats.length, 3);
+    assert.ok(chats.every(c => c.body.thinking.type === "enabled" && c.body.reasoning_effort === expected));
+    assert.ok(f.calls.filter(c => c.url.endsWith("/search")).every(c => !("reasoning_effort" in c.body)));
+  }
+});
+
+test("repair receives the previous draft and actual length; persistent length errors report the observed count", async () => {
+  const short = draft();
+  for (const key of ["lead", "situation", "issue", "watch"]) short[key].text = "太短了";
+  const f = setup({ write: (i, data) => {
+    if (i === 1) return short;
+    assert.deepEqual(JSON.parse(data.previousDraft), short);
+    assert.match(data.correction, /共 12 字/);
+    return draft();
+  } });
+  assert.equal((await f.run()).sections.length, 4);
+  await assert.rejects(setup({ write: () => short }).run(), /修订后.*12 字.*300–850/);
+});
+
+test("truncated, blank, malformed JSON and single-site drafts have distinct final diagnostics", async () => {
+  const truncated = setup({ finish: () => "length" });
+  await assert.rejects(truncated.run(), /被截断/);
+  const [first, second] = writerCalls(truncated.calls);
+  assert.ok(second.body.max_tokens > first.body.max_tokens);
+  await assert.rejects(setup({ write: () => "  " }).run(), /没有返回可读取的正文/);
+  await assert.rejects(setup({ write: () => "{…" }).run(), /JSON 格式不完整/);
+  await assert.rejects(setup({ write: () => {
+    const r = draft(); r.issue = r.watch = r.lead; return r;
+  } }).run(), /两个不同站点/);
+});
+
+test("selected excerpts preserve punctuation and English text exactly, including a non-first passage", async () => {
+  const original = "第一组数据的口径仍待复核。".repeat(16) + "后续调查指出，单位有别；请参阅表３。 English evidence, version 3.";
+  const f = setup({ search: () => [{ ...a, content: original }, b], write: (_, data) => {
+    const item = data.sources.find(s => s.host === "alpha.example");
+    const excerpt = item.excerpts.find(e => e.text.includes("English evidence"));
+    assert.ok(excerpt);
+    assert.notEqual(excerpt.id, "S1.1");
+    const r = draft(); r.lead.refs = [excerpt.id]; return r;
+  } });
+  const r = await f.run();
+  assert.ok(original.includes(r.sections[0].refs[0].quote));
+  assert.match(r.sections[0].refs[0].quote, /表３。 English evidence, version 3/);
+});
+
+test("when older material is added, the report must still use an available recent source", async () => {
+  const oldB = { ...b, date: "2026-05-04" };
+  const oldC = { ...b, title: "另一份材料", url: "https://gamma.example/c", date: "2026-05-01" };
+  const f = setup({ search: body => body.query.includes("after:2025") ? [oldB,oldC] : [a],
+    write: (_, data) => {
+      const ids = data.sources.filter(s => s.date < "2026-09").map(s => s.excerpts[0].id);
+      const r = draft();
+      for (const key of ["lead","situation","issue","watch"]) r[key].refs = ids;
+      return r;
+    } });
+  await assert.rejects(f.run(), /近 90 天/);
 });

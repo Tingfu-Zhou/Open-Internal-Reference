@@ -1,7 +1,7 @@
 "use strict";
 
 const researchScreen = (() => {
-  const fields = { topic: "", key: "", custom: false, base: "", model: "", modelKey: "" };
+  const fields = { topic: "", key: "", custom: false, base: "", model: "", modelKey: "", effort: null };
   let busy = false, status = "", error = "", report = null;
   let serial = Math.floor(Math.random() * 1000000000);
   const pending = new Map();
@@ -36,6 +36,8 @@ const researchScreen = (() => {
       '<form id="researchForm" autocomplete="off"><fieldset id="researchFields">' +
       '<label class="field-title" for="researchTopic">研究主题</label>' +
       '<textarea id="researchTopic" maxlength="100" required rows="2" placeholder="例如：中国 AI 算力瓶颈"></textarea>' +
+      '<div id="effortField"><label for="researchEffort">推理等级</label><select id="researchEffort">' +
+      '<option value="low">low</option><option value="high">high</option><option value="max" selected>max（推荐）</option></select></div>' +
       '<details id="apiSettings"><summary>API 设置 · <span id="providerName"></span></summary>' +
       '<label for="dsKey">DeepSeek API Key</label><input required id="dsKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…">' +
       '<p class="muted">默认用这把 Key 检索和写作，费用计入你的账户。密钥仅在本次打开期间使用。</p>' +
@@ -60,13 +62,26 @@ const researchScreen = (() => {
   }
   function mountHome() {
     const el = id => document.getElementById(id);
+    const preferred = fields.effort || read("reasoningEffort", Research.defaultEffort);
+    const effort = el("researchEffort");
+    effort.value = Research.efforts.includes(preferred) ? preferred : Research.defaultEffort;
+    effort.addEventListener("change", () => {
+      fields.effort = effort.value;
+      try { save("reasoningEffort", fields.effort); } catch (_) { /* Keep the session preference. */ }
+    });
+    function updateEffortVisibility() {
+      el("effortField").hidden = fields.custom && !Research.isDeepSeek(el("modelBase").value.trim());
+    }
     const inputs = { researchTopic: "topic", dsKey: "key", modelBase: "base", modelId: "model", modelKey: "modelKey" };
     for (const [id, field] of Object.entries(inputs)) {
       el(id).value = fields[field];
       el(id).addEventListener("input", () => {
         fields[field] = el(id).value;
         // A credential entered for one endpoint must not follow an edit to another.
-        if (field === "base") { fields.modelKey = ""; el("modelKey").value = ""; }
+        if (field === "base") {
+          fields.modelKey = ""; el("modelKey").value = "";
+          updateEffortVisibility();
+        }
       });
     }
     el("apiSettings").open = !fields.key;
@@ -74,6 +89,7 @@ const researchScreen = (() => {
     function toggleProvider() {
       fields.custom = el("customProvider").checked;
       el("customFields").hidden = !fields.custom;
+      updateEffortVisibility();
       el("providerName").textContent = fields.custom ? "自定义模型" : "DeepSeek Flash";
       for (const id of ["modelBase", "modelId", "modelKey"]) el(id).required = fields.custom;
     }
@@ -88,7 +104,7 @@ const researchScreen = (() => {
       // Read inputs on submit as well, including values filled by the OS.
       for (const [id, field] of Object.entries(inputs)) fields[field] = el(id).value.trim();
       const config = { base: fields.custom ? fields.base : Research.api, model: fields.custom ? fields.model : Research.model,
-        modelKey: fields.custom ? fields.modelKey : fields.key, searchKey: fields.key };
+        modelKey: fields.custom ? fields.modelKey : fields.key, searchKey: fields.key, effort: effort.value };
       if (document.activeElement) document.activeElement.blur();
       el("apiSettings").open = false;
       busy = true;
@@ -131,7 +147,7 @@ const researchScreen = (() => {
         ' 条</summary>' + refs + '</details></section>';
     }).join("");
     return back("返回首页") + '<article class="detail generated"><div class="label">专题研报 · ' +
-      esc(r.today) + '</div><h1>' + esc(r.title) + '</h1><p class="why">' + esc(r.topic) + ' · 正文 ' + r.chars +
+      esc(r.today) + '</div><h1>' + esc(r.title) + '</h1><p class="why">' + esc(r.topic) + (Research.efforts.includes(r.effort) ? ' · 推理 ' + esc(r.effort) : '') + ' · 正文 ' + r.chars +
       ' 字 · 预计收听 ' + Math.max(1, Math.round(r.chars / 200)) + ' 分钟</p>' +
       '<p class="coverage">引用 ' + r.sources.length + ' 篇资料，发布于 ' + esc(dates[0]) + ' 至 ' + esc(dates[dates.length-1]) +
       (r.windowDays > 90 ? '。近 90 天资料不足，已扩大至近一年检索。' : '。') + '</p>' + passages + '</article>';
