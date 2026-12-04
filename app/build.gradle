@@ -1,11 +1,14 @@
 plugins { id 'com.android.application' }
 
+def preview = providers.gradleProperty('uiPreview').isPresent()
+
 android {
     namespace 'tech.openreference.app'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'tech.openreference.app'
+        applicationId preview ? 'tech.openreference.app.preview' : 'tech.openreference.app'
+        manifestPlaceholders = [appLabel: preview ? '择题内参·试用' : '择题内参']
         minSdk 26
         targetSdk 35
         versionCode 6

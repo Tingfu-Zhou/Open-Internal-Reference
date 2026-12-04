@@ -38,3 +38,17 @@ jobs:
           name: open-internal-reference-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Build side-by-side preview
+        run: |
+          ./gradlew --no-daemon -PuiPreview :app:assembleDebug
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          "$tools/apksigner" verify "$apk"
+          "$tools/aapt" dump badging "$apk" > preview-badging.txt
+          grep -F "package: name='tech.openreference.app.preview'" preview-badging.txt
+          grep -F "launchable-activity: name='tech.openreference.app.MainActivity'" preview-badging.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-internal-reference-preview
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
