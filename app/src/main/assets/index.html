@@ -17,17 +17,28 @@
     <script defer src="app.js"></script>
   </head>
   <body>
-    <header>
-      <div class="mast">
-        <button id="brand" aria-label="择题内参首页">
-          <i class="mark" aria-hidden="true"></i>择题内参</button>
-        <nav aria-label="阅读与收听"><button class="queue-link" data-library>研报库</button>
-        <button id="openQueue" class="queue-link">
-          <i class="phones" aria-hidden="true"></i>待听单
-          <span id="count">0</span>
-        </button></nav>
-      </div>
-    </header>
+    <svg class="symbols" aria-hidden="true">
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v10h-6v-7H9v7H3z"/></symbol>
+      <symbol id="i-library" viewBox="0 0 24 24"><path d="M3 4h5v16H3zM5 8h2m4-4v16m2-15 4-1 4 15-4 1z"/></symbol>
+      <symbol id="i-listen" viewBox="0 0 24 24"><path d="M3 16v-4a9 9 0 0 1 18 0v4m-18-3h4v7H3zm14 0h4v7h-4z"/></symbol>
+      <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l5-1L20 8l-4-4L5 15zM14 6l4 4"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="m5 5 10 7-10 7zM18 5v14"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M3 8h6m4 0h8M3 16h10m4 0h4M9 5h4v6H9zm4 8h4v6h-4z"/></symbol>
+      <symbol id="i-grip" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    </svg>
+    <header><div class="mast">
+      <button id="brand" aria-label="择题内参首页"><i class="mark" aria-hidden="true"></i>择题内参</button>
+      <time id="issueDate"></time>
+    </div></header>
+    <nav class="tabbar" aria-label="主导航"><div>
+      <button data-tab="home" data-home><svg class="icon" aria-hidden="true"><use href="#i-home" xlink:href="#i-home"></use></svg><span>首页</span></button>
+      <button data-tab="library" data-library><svg class="icon" aria-hidden="true"><use href="#i-library" xlink:href="#i-library"></use></svg><span>研报库</span></button>
+      <button data-tab="queue" id="openQueue"><svg class="icon" aria-hidden="true"><use href="#i-listen" xlink:href="#i-listen"></use></svg><span>待听单 <b id="count">0</b></span></button>
+    </div></nav>
     <main id="page"></main>
     <aside id="player" hidden aria-label="播放控制"></aside>
     <div id="notice" role="status" aria-live="polite"></div>

@@ -9,6 +9,9 @@ const esc = (value) =>
         c
       ],
   );
+function icon(name) {
+  return '<svg class="icon" aria-hidden="true"><use href="#i-' + name + '" xlink:href="#i-' + name + '"></use></svg>';
+}
 const read = (key, fallback) => {
   try {
     const value = JSON.parse(localStorage.getItem("ref." + key));
@@ -95,7 +98,7 @@ function queueButton(id) {
 }
 function listenActions(id) {
   return '<div class="actions"><button class="primary" data-listen="' + id +
-    '">▷ 朗读本篇</button>' + (unsaved.has(id) ? '<button class="outline" data-save="' + id +
+    '">' + icon("play") + '朗读本篇</button>' + (unsaved.has(id) ? '<button class="outline" data-save="' + id +
     '">重试保存</button>' : queueButton(id)) + '</div>';
 }
 function evidence(refs) {
@@ -187,19 +190,19 @@ function libraryRow(r) {
 }
 function renderLibrary() {
   const entries = [...unsaved.values(), ...reports.filter(r => !unsaved.has(r.id))];
-  return back("返回") + '<h1 class="heading">研报库</h1>' + (entries.length
+  return '<h1 class="heading">研报库</h1>' + (entries.length
     ? '<p class="muted">共 ' + entries.length + ' 篇</p><div class="results">' + entries.map(libraryRow).join("") + '</div>'
     : '<div class="empty"><strong>还没有研报</strong><p class="muted">生成后的研报会保存在这里。</p></div><button class="primary" data-home>去生成研报 →</button>');
 }
 function renderQueue() {
-  return back("返回") + '<h1 class="heading">待听单</h1>' + (!queue.length
+  return '<h1 class="heading">待听单</h1>' + (!queue.length
     ? '<div class="empty"><strong>待听单还是空的</strong><p class="muted">在研报库或正文中点「加入待听」。</p></div><button class="primary" data-library>打开研报库 →</button>'
     : '<p class="muted">共 ' + queue.length + ' 篇 · 拖动左侧手柄排序</p>' +
-      '<div class="actions queue-list"><button class="primary" data-listen="queue">▷ 连续收听</button></div>' +
+      '<div class="actions queue-list"><button class="primary" data-listen="queue">' + icon("play") + '连续收听</button></div>' +
       '<ol class="queue-list playlist">' + queue.map(id => {
         const title = esc(findItem(id).title);
         return '<li class="queue-row" data-row="' + id + '"><button class="grip" data-grip="' + id +
-          '" aria-label="拖动排序：' + title + '，也可使用上下方向键">☰</button>' +
+          '" aria-label="拖动排序：' + title + '，也可使用上下方向键">' + icon("grip") + '</button>' +
           '<button class="recent" data-open="' + id + '">' + title + '</button>' +
           '<button class="textBtn" data-queue="' + id + '">移除</button></li>';
       }).join("") + '</ol>');
@@ -217,7 +220,15 @@ function render() {
     page.innerHTML = researchScreen.homeView();
     researchScreen.mountHome();
   }
-  document.getElementById("count").textContent = queue.length;
+  const parent = trail.slice().reverse().find(r => ["home", "library", "queue"].includes(r.screen));
+  for (const tab of document.querySelectorAll("[data-tab]")) {
+    if (tab.dataset.tab === (parent ? parent.screen : "home")) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
+  }
+  document.getElementById("issueDate").textContent = new Date().toLocaleDateString("zh-CN", { month: "short", day: "numeric", weekday: "short" });
+  const count = document.getElementById("count");
+  count.textContent = queue.length;
+  count.hidden = !queue.length;
   window.scrollTo(0, route.scroll || 0);
 }
 function home() {
@@ -297,7 +308,8 @@ function beginDrag(event) {
   }
   function scroll() {
     if (!list.isConnected) { cleanup(); return; }
-    const bottom = (player.hidden ? window.innerHeight : player.getBoundingClientRect().top) - 54;
+    const dock = player.hidden ? document.querySelector(".tabbar") : player;
+    const bottom = dock.getBoundingClientRect().top - 54;
     const dy = y < 54 ? -12 : y > bottom ? 12 : 0;
     if (dy) { window.scrollBy(0, dy); preview(); }
     frame = requestAnimationFrame(scroll);
@@ -339,6 +351,7 @@ page.addEventListener("keydown", async e => {
 window.onPlayback = (status) => {
   const active = ["playing", "paused", "loading"].includes(status.state);
   player.hidden = !active;
+  document.body.classList.toggle("listening", active);
   if (!active) {
     if (status.message) note(status.message);
     return;
@@ -356,14 +369,10 @@ window.onPlayback = (status) => {
     esc(status.title) +
     "</strong></div>" +
     (status.state !== "loading"
-      ? '<button data-control="toggle">' +
-        (status.state === "paused" ? "继续" : "暂停") +
-        "</button>"
-      : "") +
-    (status.position < status.total
-      ? '<button data-control="next">下一篇</button>'
-      : "") +
-    '<button data-control="stop">停止</button></div>';
+      ? '<button class="toggle" data-control="toggle" aria-label="' + (status.state === "paused" ? "继续" : "暂停") +
+        '">' + icon(status.state === "paused" ? "play" : "pause") + '</button>' : "") +
+    (status.position < status.total ? '<button data-control="next" aria-label="下一篇">' + icon("next") + '</button>' : "") +
+    '<button data-control="stop" aria-label="停止">' + icon("stop") + '</button></div>';
 };
 async function startReader() {
   try {

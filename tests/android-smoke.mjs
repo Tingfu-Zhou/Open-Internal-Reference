@@ -1,5 +1,6 @@
 // Run against a fresh emulator containing the debug APK. Uses Node 22+ and adb.
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -78,6 +79,24 @@ async function generated(title) {
 async function testReader() {
   await wait('!!document.querySelector("#researchTopic")', 'reader initialization');
   if (process.argv.includes('--save-settings')) {
+    for (const width of [320, 390, 600]) {
+      await command('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: true });
+      await wait('innerWidth === ' + width, 'viewport resize');
+      assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+      assert.ok(await evaluate('Array.from(document.querySelectorAll(".tabbar button")).every(b => b.getBoundingClientRect().height >= 48)'));
+      if (width === 390) {
+        const homeCapture = await command('Page.captureScreenshot', { format: 'png' });
+        writeFileSync('home-preview.png', Buffer.from(homeCapture.data, 'base64'));
+        await click('.cover-open');
+        await wait('!!document.querySelector(".detail .answer")', 'sample reader');
+        const readingCapture = await command('Page.captureScreenshot', { format: 'png' });
+        writeFileSync('reading-preview.png', Buffer.from(readingCapture.data, 'base64'));
+        await click('.tabbar [data-home]');
+      }
+    }
+    await command('Emulation.clearDeviceMetricsOverride');
+    await evaluate('document.querySelector("#researchTopic").value="首次配置测试"; document.querySelector(".generate").click()');
+    await wait('document.querySelector("#apiSettings").open', 'missing key opens API settings');
     await evaluate(`document.querySelector('#apiSettings').open = true;
       document.querySelector('#customProvider').click();
       const entries = { modelBase: 'https://provider.example/v1', dsKey: 'search-fixture',

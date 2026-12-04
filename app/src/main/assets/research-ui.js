@@ -38,14 +38,15 @@ const researchScreen = (() => {
 
   function homeView() {
     const saved = reports[0];
-    return '<section class="intro"><h1>你想弄清楚<br>什么问题<span>？</span></h1>' +
-      '<p>输入一个主题，检索近期公开资料，生成一篇可逐段核对来源的短研报。</p></section>' +
-      '<form id="researchForm" autocomplete="off"><fieldset id="researchFields">' +
+    const featured = saved || sample;
+    return '<section class="intro"><h1>今天想研究什么？</h1><p>生成几分钟可听完的内参，每段都能查看依据。</p></section>' +
+      '<form id="researchForm" autocomplete="off"><fieldset id="researchFields"><div class="composer">' +
       '<label class="field-title" for="researchTopic">研究主题</label>' +
-      '<textarea id="researchTopic" maxlength="100" required rows="2" placeholder="例如：中国 AI 算力瓶颈"></textarea>' +
-      '<div id="effortField"><label for="researchEffort">推理等级</label><select id="researchEffort">' +
-      '<option value="low">low</option><option value="high">high</option><option value="max" selected>max（推荐）</option></select></div>' +
-      '<details id="apiSettings"><summary>API 设置 · <span id="providerName"></span></summary>' +
+      '<textarea id="researchTopic" maxlength="100" required rows="2" placeholder="例如：中国 AI 模型的竞争焦点发生了哪些变化？"></textarea>' +
+      '<div class="compose-bar"><div id="effortField"><label for="researchEffort">推理等级</label><select id="researchEffort">' +
+      '<option value="low">low</option><option value="high">high</option><option value="max" selected>max</option></select></div>' +
+      '<button class="primary generate" type="submit">' + icon("pen") + '<span>生成研报</span></button></div></div>' +
+      '<details id="apiSettings"><summary>' + icon("settings") + 'API 设置<span id="providerName"></span></summary>' +
       '<label for="dsKey">DeepSeek API Key</label><input required id="dsKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…">' +
       '<p class="muted">默认用这把 Key 检索和写作，费用计入你的账户。点击保存或生成研报后，本机会加密记住 API 设置。</p>' +
       '<label class="switch-model"><input type="checkbox" id="customProvider"> 使用其他模型写作</label>' +
@@ -55,10 +56,14 @@ const researchScreen = (() => {
       '<p class="muted">主题与检索材料会发给该模型。网页检索仍使用上面的 DeepSeek Key。</p></div>' +
       '<button class="textBtn" type="button" id="saveApi">保存 API 设置</button> ' +
       '<button class="textBtn" type="button" id="forgetApi">清除已存设置</button>' +
-      '</details><button class="primary generate" type="submit">生成研报 →</button></fieldset></form>' +
+      '</details></fieldset></form>' +
       '<p id="researchStatus" class="muted" role="status" aria-live="polite"></p><p id="researchError" class="error" role="alert"></p>' +
-      (saved ? '<h2 class="section-title">上次生成</h2><button class="recent" data-open="' + saved.id + '">' + esc(saved.title) + '　→</button>' : '') +
-      '<button class="textBtn sample-link" data-open="' + sample.id + '">阅读离线样刊 →</button>';
+      '<section class="shelf"><h2 class="section-title">' + (saved ? '最近生成' : '离线样刊') + '</h2>' +
+      '<div class="cover"><i class="record" aria-hidden="true"></i><button class="cover-title" data-open="' + featured.id + '"><small>' +
+      (saved ? esc(saved.today) : esc(sample.focus)) + '</small><strong>' + esc(featured.title) + '</strong></button>' +
+      '<div class="cover-actions"><button class="cover-play" data-listen="' + featured.id + '">' + icon("play") + '朗读本篇</button>' +
+      '<button class="cover-open" data-open="' + featured.id + '">查看全文 ' + icon("arrow") + '</button></div></div>' +
+      (saved ? '<button class="textBtn sample-link" data-open="' + sample.id + '">阅读离线样刊 →</button>' : '') + '</section>';
   }
 
   function updateStatus() {
@@ -66,6 +71,7 @@ const researchScreen = (() => {
     if (!form) return;
     document.getElementById("researchFields").disabled = busy;
     form.setAttribute("aria-busy", String(busy));
+    form.querySelector(".generate span").textContent = busy ? "生成中…" : "生成研报";
     document.getElementById("researchStatus").textContent = status;
     document.getElementById("researchError").textContent = error;
   }
@@ -93,13 +99,13 @@ const researchScreen = (() => {
         }
       });
     }
-    el("apiSettings").open = !fields.key;
+    el("apiSettings").open = !!error;
     el("customProvider").checked = fields.custom;
     function toggleProvider() {
       fields.custom = el("customProvider").checked;
       el("customFields").hidden = !fields.custom;
       updateEffortVisibility();
-      el("providerName").textContent = fields.custom ? "自定义模型" : "DeepSeek Flash";
+      el("providerName").textContent = fields.key ? (fields.custom ? "自定义模型" : "DeepSeek Flash") : "首次使用请配置";
       for (const id of ["modelBase", "modelId", "modelKey"]) el(id).required = fields.custom;
     }
     toggleProvider();
@@ -131,6 +137,8 @@ const researchScreen = (() => {
       try {
         if (!persist(collectApiSettings())) throw new Error("未能保存 API 设置，请重试。");
         error = "";
+        toggleProvider();
+        el("apiSettings").open = false;
         note("API 设置已保存到本机");
       } catch (e) { error = e.message; }
       updateStatus();
