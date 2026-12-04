@@ -1,12 +1,19 @@
-# 择题内参 · Android Demo 0.4.0
+# 择题内参 · Android Demo 0.4.1
 
 输入一个具体主题，例如「中国 AI 算力瓶颈」。应用用你的 API Key 检索近期资料，写成一篇可以在几分钟内读完的中文研报。每段都能展开依据、查看摘录并打开原文。
 
-[下载 Android 8.0+ 主版 APK（0.4.0）](https://github.com/Tingfu-Zhou/Open-Internal-Reference/raw/refs/heads/main/demo/open-reference-0.4.0.apk) · [构建与签名校验](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47143999584)
+## Android 8.0+ 下载
 
-主版包名为 `tech.openreference.app`，可与此前的独立研究版并存，两者各自保存研报库和设置。旧主版覆盖安装需要相同签名；遇到签名冲突请先保留原应用，卸载会清空它的本地数据。
+| 安装场景 | 安装包 |
+|---|---|
+| 手机已安装 0.4.0，想保留原有研报和设置 | [下载可并排安装的「择题内参·试用」](https://github.com/Tingfu-Zhou/Open-Internal-Reference/raw/refs/heads/main/demo/open-reference-0.4.1-preview.apk) |
+| 首次安装主版 | [下载「择题内参」0.4.1](https://github.com/Tingfu-Zhou/Open-Internal-Reference/raw/refs/heads/main/demo/open-reference-0.4.1.apk) |
 
-## 当前核心流程 · main 0.4.0
+两包使用相同的研报界面和研究流程。试用包有独立的研报库和设置，需要首次填写自己的 API Key。0.4.0 与本次主版使用不同的调试签名；覆盖安装会被 Android 拒绝。保留旧主版可继续访问其本地数据。[APK 构建与签名校验](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47247730804)
+
+**0.4.1 界面更新。** 首页集中输入主题、选择推理等级和生成研报。API 设置折叠收纳，首次生成缺少 Key 时自动展开。最近生成的研报或离线样刊可以在首页直接朗读。底部导航可切换首页、研报库和待听单；播放控件位于导航上方，正文仍可展开原文依据。[Android 15 界面与交互测试](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47247290698)
+
+## 当前核心流程 · main 0.4.1
 
 主版已合入 `experiment/iterative-research` 的读后补查。读者输入主题后，完整流程如下。
 
