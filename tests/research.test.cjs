@@ -38,7 +38,7 @@ test("normal path uses recent live search and returns original links, dates, ver
   assert.equal(r.windowDays, 90);
   assert.equal(r.sections.length, 4);
   assert.deepEqual(r.sources.map(s => [s.url, s.kind]), [[a.url,"网页正文"],[b.url,"检索摘要"]]);
-  assert.ok(r.chars >= 300 && r.chars <= 850);
+  assert.ok(r.chars >= 300 && r.chars <= 1000);
   const searches = f.calls.filter(c => c.url.endsWith("/search"));
   assert.equal(searches.length, 2);
   assert.ok(searches.every(c => c.body.query.endsWith("after:2026-09-03") && c.body.need_content && c.key === config.searchKey));
@@ -130,7 +130,20 @@ test("repair receives the previous draft and actual length; persistent length er
     return draft();
   } });
   assert.equal((await f.run()).sections.length, 4);
-  await assert.rejects(setup({ write: () => short }).run(), /修订后.*12 字.*300–850/);
+  await assert.rejects(setup({ write: () => short }).run(), /修订后.*12 字.*300–1000/);
+});
+
+test("a 1000-character body passes on the first attempt and one extra character triggers repair", async () => {
+  const report = draft();
+  for (const key of ["lead", "situation", "issue", "watch"]) report[key].text = "字".repeat(250);
+  const accepted = setup({ write: () => report });
+  assert.equal((await accepted.run()).chars, 1000);
+  assert.equal(writerCalls(accepted.calls).length, 1);
+
+  report.watch.text += "字";
+  const overLimit = setup({ write: () => report });
+  await assert.rejects(overLimit.run(), /修订后.*1001 字.*300–1000/);
+  assert.equal(writerCalls(overLimit.calls).length, 2);
 });
 
 test("truncated, blank, malformed JSON and single-site drafts have distinct final diagnostics", async () => {
