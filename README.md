@@ -1,17 +1,17 @@
-# 择题内参 · Android Demo 0.4.1
+# 择题内参 · Android Demo 0.4.2
 
 输入一个具体主题，例如「中国 AI 算力瓶颈」。应用用你的 API Key 检索近期资料，写成一篇可以在几分钟内读完的中文研报。每段都能展开依据、查看摘录并打开原文。感兴趣的朋友可以加Q联系：3247499719
 ## Android 8.0+ 下载
 
-| 安装场景 | 安装包 |
-|---|---|
-| 首次安装主版 | [下载「择题内参」0.4.1](https://github.com/Tingfu-Zhou/Open-Internal-Reference/raw/refs/heads/main/demo/open-reference-0.4.1.apk) |
+[下载「择题内参」0.4.2 主版 APK](https://github.com/Tingfu-Zhou/Open-Internal-Reference/raw/refs/heads/main/demo/open-reference-0.4.2.apk)
 
-两包使用相同的研报界面和研究流程。试用包有独立的研报库和设置，需要首次填写自己的 API Key。0.4.0 与本次主版使用不同的调试签名；覆盖安装会被 Android 拒绝。保留旧主版可继续访问其本地数据。[APK 构建与签名校验](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47247730804)
+**0.4.2 更新**　研报正文上限从 850 字提高到 1000 字。通常写 450–700 字，需要展开证据或解释时可以写得更长。[APK 构建与签名校验](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47832179338)
+
+**已安装 0.4.1 主版的用户**　0.4.2 主版的调试签名与 0.4.1 不同，无法直接覆盖安装。卸载旧版会清除本机研报和设置。若要保留旧数据，可以保留旧主版，登录 GitHub 后下载试用包，解压并安装。试用包使用独立的研报库，首次使用需填写 API Key。[下载 0.4.2 并行试用包（ZIP）](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47832179338/artifacts/16063444373)
 
 **0.4.1 界面更新。** 首页集中输入主题、选择推理等级和生成研报。API 设置折叠收纳，首次生成缺少 Key 时自动展开。最近生成的研报或离线样刊可以在首页直接朗读。底部导航可切换首页、研报库和待听单；播放控件位于导航上方，正文仍可展开原文依据。[Android 15 界面与交互测试](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47247290698)
 
-## 当前核心流程 · main 0.4.1
+## 当前核心流程 · main 0.4.2
 
 主版已合入 `experiment/iterative-research` 的读后补查。读者输入主题后，完整流程如下。
 
@@ -24,7 +24,7 @@
 | 5. 核对与修订 | 程序检查每段 1–3 条摘录编号、至少两个站点、可用的近期来源和 300–1000 字的篇幅。校验失败时带着原稿及具体原因修订一次，仍失败则显示错误。读者可以展开摘录并打开原文，核实推论是否成立。 |
 | 6. 归档与朗读 | 成功后连同来源存入本机研报库。可朗读单篇，或加入待听单拖动排序，用 Android 系统 TTS 顺序朗读标题和正文；引文在阅读页展开。 |
 
-**当前验证范围。** 17 项自动化测试通过。Android 15 模拟器已验证强制停止后恢复两个服务的 API 设置、更换地址时清空对应 Key、删除凭据、研报归档及中文连续朗读。[模拟器记录](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47143999784)
+**当前验证范围。** 18 项自动化测试通过。Android 15 模拟器已验证强制停止后恢复两个服务的 API 设置、更换地址时清空对应 Key、删除凭据、研报归档及中文连续朗读。[模拟器记录](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47143999784)
 
 模拟接口测试覆盖提前停止、定向补查、两轮预算、原文编号及写作修订。相同主题可能因检索结果和模型输出不同而生成不同角度的文章。真实选题的结论支持度、补查带来的新增证据、单篇费用和等待时间仍待持续评估。
 
