@@ -7,10 +7,6 @@
 
 **0.4.2 更新**　研报正文上限从 850 字提高到 1000 字。通常写 450–700 字，需要展开证据或解释时可以写得更长。[APK 构建与签名校验](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47832179338)
 
-**已安装 0.4.1 主版的用户**　0.4.2 主版的调试签名与 0.4.1 不同，无法直接覆盖安装。卸载旧版会清除本机研报和设置。若要保留旧数据，可以保留旧主版，登录 GitHub 后下载试用包，解压并安装。试用包使用独立的研报库，首次使用需填写 API Key。[下载 0.4.2 并行试用包（ZIP）](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47832179338/artifacts/16063444373)
-
-**0.4.1 界面更新。** 首页集中输入主题、选择推理等级和生成研报。API 设置折叠收纳，首次生成缺少 Key 时自动展开。最近生成的研报或离线样刊可以在首页直接朗读。底部导航可切换首页、研报库和待听单；播放控件位于导航上方，正文仍可展开原文依据。[Android 15 界面与交互测试](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47247290698)
-
 ## 当前核心流程 · main 0.4.2
 
 主版已合入 `experiment/iterative-research` 的读后补查。读者输入主题后，完整流程如下。
