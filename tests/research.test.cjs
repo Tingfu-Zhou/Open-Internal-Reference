@@ -172,6 +172,37 @@ test("selected excerpts preserve punctuation and English text exactly, including
   assert.match(r.sections[0].refs[0].quote, /表３。 English evidence, version 3/);
 });
 
+test("the review, writer and displayed citations retain the ends of long bodies and summaries", async () => {
+  const cases = [
+    { row: a, field: "content", tail: "仅适用于本次测试。", kind: "网页正文" },
+    { row: b, field: "summary", tail: "仍待复核。", kind: "检索摘要" }
+  ];
+  const prefix = "文".repeat(10800);
+  const rows = cases.map(({ row, field, tail }) => ({ ...row, [field]: prefix + tail }));
+  function verify(materials) {
+    return cases.map(({ row, kind, tail }) => {
+      const source = materials.find(s => s.title === row.title);
+      assert.equal(source.kind, kind);
+      assert.equal(source.excerpts.map(e => e.text).join(""), prefix + tail);
+      return source.excerpts.at(-1).id;
+    });
+  }
+  let reviewed;
+  const f = setup({
+    search: () => rows,
+    review: (_, data) => { reviewed = verify(data.materials); return ready; },
+    write: (_, data) => {
+      const refs = verify(data.sources);
+      assert.deepEqual(refs, reviewed);
+      const report = draft();
+      report.lead.refs = refs;
+      return report;
+    }
+  });
+  const result = await f.run();
+  assert.deepEqual(result.sections[0].refs.map(entry => entry.quote), cases.map(c => c.tail));
+});
+
 test("when older material is added, the report must still use an available recent source", async () => {
   const oldB = { ...b, date: "2026-05-04" };
   const oldC = { ...b, title: "另一份材料", url: "https://gamma.example/c", date: "2026-05-01" };

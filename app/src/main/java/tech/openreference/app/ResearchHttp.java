@@ -57,7 +57,6 @@ final class ResearchHttp implements AutoCloseable {
                 }
                 try (InputStream input = connection.getInputStream()) {
                     String data = read(input);
-                    if (uri.getPath().equals("/v1/tools/search")) data = compactResults(data);
                     if (chat) data = compactCompletion(data);
                     reply.send(id, data, null);
                 }
@@ -104,18 +103,6 @@ final class ResearchHttp implements AutoCloseable {
             if (message != null) message.remove("reasoning_content");
         }
         return new JSONObject().put("choices", choices).toString();
-    }
-
-    private static String compactResults(String json) throws JSONException {
-        JSONArray rows = new JSONObject(json).getJSONArray("results");
-        for (int i = 0; i < rows.length(); i++) {
-            JSONObject row = rows.optJSONObject(i);
-            if (row != null) {
-                String content = row.optString("content", "");
-                if (content.length() > 8000) row.put("content", content.substring(0, 8000));
-            }
-        }
-        return new JSONObject().put("results", rows).toString();
     }
 
     @Override public synchronized void close() {

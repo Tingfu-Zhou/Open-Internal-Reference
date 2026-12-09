@@ -44,8 +44,8 @@ const Research = (() => {
     const title = clean(row.title).slice(0, 200);
     const body = clean(row.content);
     const summary = clean(row.summary) || clean(row.snippet);
-    const hasBody = body.length >= 80;
-    const material = (hasBody ? body : summary).slice(0, 3200);
+    const hasBody = body.length >= 40;
+    const material = hasBody ? body : summary;
     if (!title || material.length < 40) return null;
     const host = url.hostname.toLowerCase().replace(/^www\./, "");
     return { title, date, url: url.href, host, publisher: clean(row.site_name).slice(0, 100) || host,
@@ -92,7 +92,7 @@ const Research = (() => {
         if (/[\uD800-\uDBFF]/.test(rest[end - 1])) end--;
       }
       const text = rest.slice(0, end).trim();
-      if (text.length >= 6) excerpts.push({ id: "S" + source.id + "." + (excerpts.length + 1), text });
+      if (text) excerpts.push({ id: "S" + source.id + "." + (excerpts.length + 1), text });
       rest = rest.slice(end).trimStart();
     }
     return excerpts;

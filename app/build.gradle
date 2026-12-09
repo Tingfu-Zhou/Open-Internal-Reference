@@ -11,8 +11,8 @@ android {
         manifestPlaceholders = [appLabel: preview ? '择题内参·试用' : '择题内参']
         minSdk 26
         targetSdk 35
-        versionCode 7
-        versionName '0.4.2'
+        versionCode 8
+        versionName '0.4.3'
     }
 
     compileOptions {
