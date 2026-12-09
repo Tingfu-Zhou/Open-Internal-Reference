@@ -1,4 +1,4 @@
-# Open Internal Reference · Android Demo 0.4.2
+# Open Internal Reference · Android Demo 0.4.3
 
 [简体中文](README.md) | **English**
 
@@ -6,9 +6,11 @@ Enter a topic such as “China’s AI compute bottlenecks.” The app uses your 
 
 ## Download for Android 8.0 and later
 
-[Download the Open Internal Reference 0.4.2 APK](https://github.com/Tingfu-Zhou/Open-Internal-Reference/raw/refs/heads/main/demo/open-reference-0.4.2.apk)
+[Download the Open Internal Reference 0.4.3 APK](https://github.com/Tingfu-Zhou/Open-Internal-Reference/raw/refs/heads/main/demo/open-reference-0.4.3.apk)
 
-Version 0.4.2 raises the maximum briefing length from 850 to 1,000 Chinese characters. Most briefings aim for 450–700 characters, with room for more evidence or explanation. [Build and APK signature verification](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47832179338)
+**Upgrading from 0.4.2** The two APKs have different debug signing certificates, so Android cannot install 0.4.3 over 0.4.2. Back up any briefings, queue, and settings you need before uninstalling the old app.
+
+Version 0.4.3 removes the per-source length caps. Briefings can now cite test conditions, figures, and caveats near the end of long sources. [Build and APK signature verification](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/48351970924)
 
 ## How a briefing is produced
 
@@ -17,13 +19,13 @@ The main app includes the follow-up search process from `experiment/iterative-re
 | Stage | What the app does |
 |---|---|
 | 1. Plan and search | The model proposes up to two search queries. The app runs them alongside the original topic, requesting up to five results per query from the past 90 days. If fewer than two sites qualify, it searches again with the original topic over the past 365 days. |
-| 2. Select sources and excerpts | The app keeps dated sources, removes duplicates by URL and title, and selects at most two articles per site and eight in the first round. It takes the first 3,200 characters of each article or search summary and splits them into short excerpts. Each excerpt has a stable ID and a label identifying where the text came from. |
+| 2. Select sources and excerpts | The app keeps dated sources, removes duplicates by URL and title, and selects at most two articles per site and eight in the first round. It splits the usable page text returned by search into excerpts with stable IDs. When only a usable summary is available, the excerpts are labeled as a search summary. Both the evidence review and the writer receive excerpts through the end of the selected material. |
 | 3. Assess evidence and follow up | The model identifies findings with citations and gaps that could change the conclusion. If the evidence is sufficient, drafting begins. Otherwise, the app runs up to two follow-up rounds, each with one targeted query and up to two new sources. It stops when a query repeats, no new sources appear, or it reaches the limit. Existing excerpt IDs stay valid. |
 | 4. Draft four sections | The writer receives the excerpts, findings with validated IDs, and unresolved questions. It covers the main judgment, recent developments, the key issue, and what to watch next. It usually writes 450–700 Chinese characters and can use up to 1,000. It explains technical terms, narrows claims where evidence is thin, and identifies limitations in the final section. |
 | 5. Validate and revise | The app checks for 1–3 excerpt IDs per paragraph, at least two cited sites, use of recent sources when available, and a body length of 300–1,000 characters. If a check fails, the writer receives the draft and the specific error for one revision. A second failure displays an error. Readers can inspect the excerpts and original pages to assess the conclusions. |
 | 6. Save and listen | The app saves the briefing and its sources to the local library. Play it immediately or add it to a queue and drag it into position. Android text-to-speech reads the title and body. Citations are available in the reading view. |
 
-All 18 automated tests passed. Android 15 emulator checks covered restoring both services’ API settings after a force stop, clearing a key when its endpoint changes, deleting credentials, saving briefings, and continuous Chinese narration. [Emulator test run](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47143999784)
+All 19 automated tests passed, including a check for citations at the end of page text and summaries longer than 10,000 characters. Android 15 emulator checks covered restoring both services’ API settings after a force stop, clearing a key when its endpoint changes, deleting credentials, saving briefings, and continuous Chinese narration. [Emulator test run](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/47143999784)
 
 Mock API tests cover early stopping, targeted searches, the two-round limit, stable excerpt IDs, and draft revisions. The same topic can produce different angles as search results and model output vary. Evidence quality on real topics, the value of follow-up searches, cost per briefing, and waiting time are still being evaluated.
 
