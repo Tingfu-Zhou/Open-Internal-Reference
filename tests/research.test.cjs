@@ -38,7 +38,7 @@ test("normal path uses recent live search and returns original links, dates, ver
   assert.equal(r.windowDays, 90);
   assert.equal(r.sections.length, 4);
   assert.deepEqual(r.sources.map(s => [s.url, s.kind]), [[a.url,"网页正文"],[b.url,"检索摘要"]]);
-  assert.ok(r.chars >= 300 && r.chars <= 1000);
+  assert.ok(r.chars >= 300 && r.chars <= 2000);
   const searches = f.calls.filter(c => c.url.endsWith("/search"));
   assert.equal(searches.length, 2);
   assert.ok(searches.every(c => c.body.query.endsWith("after:2026-09-03") && c.body.need_content && c.key === config.searchKey));
@@ -80,7 +80,7 @@ test("a repaired response can succeed but a single-site article or excessively l
   assert.equal((await f.run()).sections.length, 4);
   for (const write of [
     () => { const r = draft(); r.issue = r.watch = r.lead; return r; },
-    () => { const r = draft(); r.issue.text = text.repeat(15); return r; }
+    () => { const r = draft(); r.issue.text = "字".repeat(2001); return r; }
   ]) await assert.rejects(setup({ write }).run(), /未通过/);
 });
 
@@ -130,19 +130,22 @@ test("repair receives the previous draft and actual length; persistent length er
     return draft();
   } });
   assert.equal((await f.run()).sections.length, 4);
-  await assert.rejects(setup({ write: () => short }).run(), /修订后.*12 字.*300–1000/);
+  await assert.rejects(setup({ write: () => short }).run(), /修订后.*12 字.*300–2000/);
 });
 
-test("a 1000-character body passes on the first attempt and one extra character triggers repair", async () => {
+test("1007 and 2000 characters pass on the first attempt and 2001 triggers repair", async () => {
   const report = draft();
   for (const key of ["lead", "situation", "issue", "watch"]) report[key].text = "字".repeat(250);
-  const accepted = setup({ write: () => report });
-  assert.equal((await accepted.run()).chars, 1000);
-  assert.equal(writerCalls(accepted.calls).length, 1);
+  for (const chars of [1007, 2000]) {
+    report.watch.text = "字".repeat(chars - 750);
+    const accepted = setup({ write: () => report });
+    assert.equal((await accepted.run()).chars, chars);
+    assert.equal(writerCalls(accepted.calls).length, 1);
+  }
 
   report.watch.text += "字";
   const overLimit = setup({ write: () => report });
-  await assert.rejects(overLimit.run(), /修订后.*1001 字.*300–1000/);
+  await assert.rejects(overLimit.run(), /修订后.*2001 字.*300–2000/);
   assert.equal(writerCalls(overLimit.calls).length, 2);
 });
 
