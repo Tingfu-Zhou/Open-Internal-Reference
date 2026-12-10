@@ -1,4 +1,4 @@
-# Open Internal Reference · Android Demo 0.4.3
+# Open Internal Reference · Android Demo 0.4.4
 
 [简体中文](README.md) | **English**
 
@@ -6,11 +6,11 @@ Enter a topic such as “China’s AI compute bottlenecks.” The app uses your 
 
 ## Download for Android 8.0 and later
 
-[Download the Open Internal Reference 0.4.3 APK](https://github.com/Tingfu-Zhou/Open-Internal-Reference/raw/refs/heads/main/demo/open-reference-0.4.3.apk)
+[Download the Open Internal Reference 0.4.4 APK](https://github.com/Tingfu-Zhou/Open-Internal-Reference/raw/refs/heads/main/demo/open-reference-0.4.4.apk)
 
-**Upgrading from 0.4.2** The two APKs have different debug signing certificates, so Android cannot install 0.4.3 over 0.4.2. Back up any briefings, queue, and settings you need before uninstalling the old app.
+**Upgrading from 0.4.3** The two APKs have different debug signing certificates, so Android cannot install 0.4.4 over 0.4.3. Back up any briefings, queue, and settings you need before uninstalling the old app.
 
-Version 0.4.3 removes the per-source length caps. Briefings can now cite test conditions, figures, and caveats near the end of long sources. [Build and APK signature verification](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/48351970924)
+Version 0.4.4 raises the body limit from 1,000 to 2,000 Chinese characters. A 1,007-character draft can now be saved on the first attempt if the other checks pass. [Build and APK signature verification](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/48583081451)
 
 ## How a briefing is produced
 

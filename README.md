@@ -1,15 +1,15 @@
-# 择题内参 · Android Demo 0.4.3
+# 择题内参 · Android Demo 0.4.4
 
 **简体中文** | [English](README.en.md)
 
 输入一个具体主题，例如「中国 AI 算力瓶颈」。应用用你的 API Key 检索近期资料，写成一篇可以在几分钟内读完的中文研报。每段都能展开依据、查看摘录并打开原文。感兴趣的朋友可以加Q联系：3247499719
 ## Android 8.0+ 下载
 
-[下载「择题内参」0.4.3 主版 APK](https://github.com/Tingfu-Zhou/Open-Internal-Reference/raw/refs/heads/main/demo/open-reference-0.4.3.apk)
+[下载「择题内参」0.4.4 主版 APK](https://github.com/Tingfu-Zhou/Open-Internal-Reference/raw/refs/heads/main/demo/open-reference-0.4.4.apk)
 
-**从 0.4.2 升级**　两个主版 APK 的调试签名不同，Android 无法直接覆盖安装。卸载会清除研报库、待听单和本机设置，请先备份需要保留的数据。
+**从 0.4.3 升级**　两个主版 APK 的调试签名不同，Android 无法直接覆盖安装。卸载会清除研报库、待听单和本机设置，请先备份需要保留的数据。
 
-**0.4.3 更新**　移除了每篇来源的长度截断。长文末尾的测试条件、数据和限制也可用于写作和引用。[APK 构建与签名校验](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/48351970924)
+**0.4.4 更新**　正文上限从 1000 字提高到 2000 字。1007 字的成稿通过其他检查后可直接归档。[APK 构建与签名校验](https://github.com/Tingfu-Zhou/Open-Internal-Reference/actions/runs/48583081451)
 
 ## 当前核心流程 · main 0.4.4
 
