@@ -600,3 +600,7 @@ body.listening #notice { bottom: calc(var(--dock) + 80px); }
   .generate { min-width: 98px; }
   .cover-title { width: 80%; }
 }
+
+.research-notes { margin: 0 0 18px; overflow-wrap: anywhere; }
+.research-notes p { margin: 0 0 10px; font-size: 15px; line-height: 1.65; }
+.research-notes small { color: var(--dim); }

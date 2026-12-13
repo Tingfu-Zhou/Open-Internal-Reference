@@ -196,6 +196,17 @@ const researchScreen = (() => {
     updateStatus();
   }
 
+  function researchDetails(notes) {
+    if (!notes) return "";
+    const row = (label, value) => '<p><strong>' + label + '</strong>　' + esc(value) + '</p>';
+    return '<details class="research-notes"><summary>选题与质疑</summary>' +
+      row("核心问题", notes.question) + row("选题理由", notes.why) +
+      (notes.alternatives.length ? row("其他候选", notes.alternatives.join("　")) : "") +
+      row("待检验的质疑", notes.objection) + row("如何判断", notes.test) +
+      row("查证范围", notes.search) + (notes.gap ? row("初查遗留问题", notes.gap) : "") +
+      '<small>以上是研究笔记。具体结论与出处见正文各段。</small></details>';
+  }
+
   function article(r) {
     const previous = (trail[trail.length - 2] || {}).screen;
     const cited = new Map(r.sources.map(s => [s.id, s]));
@@ -215,7 +226,7 @@ const researchScreen = (() => {
       esc(r.today) + '</div><h1>' + esc(r.title) + '</h1><p class="why">' + esc(r.topic) + (Research.efforts.includes(r.effort) ? ' · 推理 ' + esc(r.effort) : '') + ' · 正文 ' + r.chars +
       ' 字 · 预计收听 ' + Math.max(1, Math.round(r.chars / 200)) + ' 分钟</p>' + listenActions(r.id) +
       '<p class="coverage">引用 ' + r.sources.length + ' 篇资料，发布于 ' + esc(dates[0]) + ' 至 ' + esc(dates[dates.length-1]) +
-      (r.windowDays > 90 ? '。近 90 天资料不足，已扩大至近一年检索。' : '。') + '</p>' + passages + '</article>';
+      (r.windowDays > 90 ? '。部分检索覆盖近一年。' : '。') + '</p>' + researchDetails(r.research) + passages + '</article>';
   }
   return { homeView, mountHome, article };
 })();
