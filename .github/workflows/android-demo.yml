@@ -6,6 +6,7 @@ on:
       - 'app/src/main/java/tech/openreference/app/ListeningService.java'
       - 'app/src/main/assets/library.js'
       - 'app/src/main/assets/research-ui.js'
+      - 'app/src/main/assets/research.js'
       - 'app/src/main/assets/index.html'
       - 'app/src/main/assets/app.js'
       - 'app/src/main/assets/style.css'
@@ -90,7 +91,7 @@ jobs:
           adb -e shell am start -W -n com.reecedunn.espeak/.DownloadVoiceData
           timeout 60 bash -c 'while adb -e shell dumpsys activity activities | grep -E "(mResumedActivity|topResumedActivity).+DownloadVoiceData" >/dev/null; do sleep 1; done'
           node tests/android-smoke.mjs --save-settings
-          adb -e shell am force-stop tech.openreference.app
+          adb -e shell am force-stop tech.openreference.app.deep
           TEST_CHINESE_TTS=1 node tests/android-smoke.mjs --check-settings
       - uses: actions/upload-artifact@v4
         with:

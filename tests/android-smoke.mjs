@@ -16,7 +16,7 @@ async function waitFor(check, description) {
   }
   throw new Error('Timed out waiting for ' + description);
 }
-adb('shell', 'am', 'start', '-n', 'tech.openreference.app/.MainActivity');
+adb('shell', 'am', 'start', '-n', 'tech.openreference.app.deep/tech.openreference.app.MainActivity');
 const socket = await waitFor(() => {
   const row = adb('shell', 'cat', '/proc/net/unix').split('\n')
     .find(line => line.includes('@webview_devtools_remote_'));
@@ -107,7 +107,7 @@ async function testReader() {
       }
       document.querySelector('#saveApi').click();`);
     assert.equal(await evaluate('document.querySelector("#notice").textContent'), 'API 设置已保存到本机');
-    const encrypted = adb('shell', 'run-as', 'tech.openreference.app', 'cat', 'shared_prefs/research_credentials.xml');
+    const encrypted = adb('shell', 'run-as', 'tech.openreference.app.deep', 'cat', 'shared_prefs/research_credentials.xml');
     assert.ok(encrypted.includes('encrypted') && !/search-fixture|provider-fixture/.test(encrypted));
     return;
   }
