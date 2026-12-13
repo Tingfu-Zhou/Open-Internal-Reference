@@ -39,7 +39,7 @@ const researchScreen = (() => {
   function homeView() {
     const saved = reports[0];
     const featured = saved || sample;
-    return '<section class="intro"><h1>今天想研究什么？</h1><p>生成几分钟可听完的内参，每段都能查看依据。</p></section>' +
+    return '<section class="intro"><h1>今天想研究什么？</h1><p>深研实验版会多轮查证、逐句审稿，耗时和费用可能高于主版。</p></section>' +
       '<form id="researchForm" autocomplete="off"><fieldset id="researchFields"><div class="composer">' +
       '<label class="field-title" for="researchTopic">研究主题</label>' +
       '<textarea id="researchTopic" maxlength="100" required rows="2" placeholder="例如：中国 AI 模型的竞争焦点发生了哪些变化？"></textarea>' +
@@ -199,12 +199,38 @@ const researchScreen = (() => {
   function researchDetails(notes) {
     if (!notes) return "";
     const row = (label, value) => '<p><strong>' + label + '</strong>　' + esc(value) + '</p>';
-    return '<details class="research-notes"><summary>选题与质疑</summary>' +
+    const labels = { retain: "维持初判", narrow: "收窄判断", reverse: "推翻初判", uncertain: "暂缓判断" };
+    const stats = notes.usage;
+    const trail = (notes.rounds || []).map((round, index) =>
+      '<div class="research-round"><strong>第 ' + (index + 1) + ' 轮</strong>' +
+      (round.preliminary ? row("暂定判断", round.preliminary) : "") +
+      row("质疑", round.objection) + row("判别条件", round.test) +
+      row("检索", round.search) + row("复判", round.reason) +
+      (round.gap ? row("证据缺口", round.gap) : "") +
+      (round.followUp ? row("补查", round.followUp) : "") + '</div>').join("");
+    return '<details class="research-notes"><summary>选题与研究过程' +
+      (stats ? ' · ' + notes.rounds.length + ' 轮' : '') + '</summary>' +
       row("核心问题", notes.question) + row("选题理由", notes.why) +
       (notes.alternatives.length ? row("其他候选", notes.alternatives.join("　")) : "") +
-      row("待检验的质疑", notes.objection) + row("如何判断", notes.test) +
-      row("查证范围", notes.search) + (notes.gap ? row("初查遗留问题", notes.gap) : "") +
-      '<small>以上是研究笔记。具体结论与出处见正文各段。</small></details>';
+      (trail || row("待检验的质疑", notes.objection) + row("如何判断", notes.test) + row("查证范围", notes.search)) +
+      (notes.stop ? row("停止原因", notes.stop) : "") +
+      (notes.verdict ? row("综合判断", labels[notes.verdict]) : "") +
+      (notes.limit ? row("局限", notes.limit) : "") +
+      claimDetails(notes, "title") +
+      (stats ? row("本次用量", stats.candidates + ' 篇候选，选入 ' + stats.read + ' 篇。搜索 ' +
+        stats.searches + ' 次，补读 ' + stats.fetches + ' 次，模型调用 ' + stats.modelCalls +
+        ' 次，修订 ' + notes.revisions + ' 次。') : "") +
+      '<small>这些是模型生成的研究笔记，原文摘录可在各段「查看依据」中核对。</small></details>';
+  }
+
+  function claimDetails(notes, key) {
+    if (!notes || !notes.checks) return "";
+    const checks = notes.checks.filter(item => item.id.split(".")[0] === key && item.verdict !== "neutral");
+    if (!checks.length) return "";
+    return '<div class="claim-checks"><strong>模型核查记录</strong><ul>' + checks.map(item =>
+      '<li><span>' + (item.verdict === "inference" ? "推论" : "有据") + '</span> ' +
+      esc(item.claim) + ' <small>' + esc(item.refs.join("、")) + '</small></li>').join("") +
+      '</ul></div>';
   }
 
   function article(r) {
@@ -214,15 +240,15 @@ const researchScreen = (() => {
     const passages = r.sections.map(p => {
       const refs = p.refs.map(ref => {
         const s = cited.get(ref.id);
-        return '<div class="source"><strong>[' + s.id + '] ' + esc(s.title) + '</strong><span>' +
+        return '<div class="source"><strong>[' + esc(ref.excerpt || String(s.id)) + '] ' + esc(s.title) + '</strong><span>' +
           esc(s.publisher) + ' · ' + esc(s.date) + '</span><small>' + esc(s.kind) + '摘录</small><blockquote>' +
           esc(ref.quote) + '</blockquote><a rel="noreferrer" href="' + esc(s.url) + '">打开原文 ↗</a></div>';
       }).join("");
       return '<section class="' + (p.key === "lead" ? "answer" : "passage") + '"><h2 class="type">' +
         esc(p.label) + '</h2><p>' + esc(p.text) + '</p><details><summary>查看依据 · ' + p.refs.length +
-        ' 条</summary>' + refs + '</details></section>';
+        ' 条</summary>' + claimDetails(r.research, p.key) + refs + '</details></section>';
     }).join("");
-    return back(previous === "library" ? "研报库" : previous === "queue" ? "待听单" : "返回首页") + '<article class="detail generated"><div class="label">专题研报 · ' +
+    return back(previous === "library" ? "研报库" : previous === "queue" ? "待听单" : "返回首页") + '<article class="detail generated"><div class="label">深研实验版 · ' +
       esc(r.today) + '</div><h1>' + esc(r.title) + '</h1><p class="why">' + esc(r.topic) + (Research.efforts.includes(r.effort) ? ' · 推理 ' + esc(r.effort) : '') + ' · 正文 ' + r.chars +
       ' 字 · 预计收听 ' + Math.max(1, Math.round(r.chars / 200)) + ' 分钟</p>' + listenActions(r.id) +
       '<p class="coverage">引用 ' + r.sources.length + ' 篇资料，发布于 ' + esc(dates[0]) + ' 至 ' + esc(dates[dates.length-1]) +

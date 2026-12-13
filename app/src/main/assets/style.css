@@ -604,3 +604,11 @@ body.listening #notice { bottom: calc(var(--dock) + 80px); }
 .research-notes { margin: 0 0 18px; overflow-wrap: anywhere; }
 .research-notes p { margin: 0 0 10px; font-size: 15px; line-height: 1.65; }
 .research-notes small { color: var(--dim); }
+
+.research-round { border-left: 2px solid var(--pine); padding-left: 12px; margin: 16px 0; }
+.research-round > strong { display: block; color: var(--pine); margin-bottom: 8px; }
+.claim-checks { margin-bottom: 12px; color: var(--dim); font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.claim-checks ul { margin: 6px 0; padding-left: 16px; }
+.claim-checks li { margin: 4px 0; }
+.claim-checks span { font-weight: 600; color: var(--pine); }
+.claim-checks small { white-space: normal; }

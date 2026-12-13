@@ -70,7 +70,13 @@ function fixture(title) {
 }
 async function generated(title) {
   await click('#brand');
-  await evaluate('Research.generate = async () => (' + JSON.stringify(fixture(title)) + ')');
+  const brief = fixture(title);
+  brief.research = { question: '研究问题', why: '比较口径', alternatives: [], verdict: 'narrow', limit: '样本小',
+    rounds: [{objection: '能否外推？', test: '独立复测', search: '无新增', reason: '缺少对照', gap: '样本小'}],
+    usage: { candidates: 5, read: 3, searches: 4, fetches: 1, modelCalls: 8 }, revisions: 0,
+    stop: '补查未找到新材料', checks: [{id:'lead.1',claim:'逐句核对',verdict:'inference',refs:['S1.1']}] };
+  brief.sections[0].refs[0].excerpt = 'S1.1';
+  await evaluate('Research.generate = async () => (' + JSON.stringify(brief) + ')');
   await evaluate('document.querySelector("#researchTopic").value="测试主题"; document.querySelector("#dsKey").value="fixture"; document.querySelector(".generate").click()');
   await wait('document.querySelector(".generated h1")?.textContent === ' + JSON.stringify(title), 'new saved report');
   await click('.generated [data-queue]');
@@ -138,7 +144,11 @@ async function testReader() {
   await generated('第一篇研报');
   assert.equal(await evaluate('JSON.parse(Android.readApiSettings()).key === "fixture"'), true);
   await generated('第二篇研报');
-  await click('.generated summary');
+  await click('.generated .research-notes summary');
+  assert.match(await evaluate('document.querySelector(".research-notes").innerText'), /补查未找到新材料/);
+  assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+  await click('.generated .answer summary');
+  assert.match(await evaluate('document.querySelector(".answer .claim-checks").innerText'), /逐句核对/);
   assert.equal(await evaluate('document.querySelector("details[open] a").href'),'https://example.org/article');
   await click('[data-library]'); await size(3);
   await click('#openQueue');
